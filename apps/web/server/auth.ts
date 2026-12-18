@@ -42,10 +42,28 @@ async function upsertUser(db: Db, email: string, authId: string | null): Promise
  * ตรวจผู้ใช้จาก access token ของ Supabase Auth (ล็อกอินด้วย Google)
  * โหมดทดสอบ: DEV_AUTH=true แล้วส่ง header x-dev-email
  */
+/** บัญชีทดสอบ (เฉพาะ DEV_AUTH) — ล็อกอินครั้งแรกจะตั้งบทบาทให้เลย ไม่ต้องเลือก/อนุมัติ */
+export const DEV_ACCOUNTS: { email: string; role: "owner" | "tenant" | null; label: string }[] = [
+  { email: "owner@test.dev", role: "owner", label: "เจ้าของบ้าน" },
+  { email: "tenant@test.dev", role: "tenant", label: "ลูกบ้าน (อนุมัติแล้ว)" },
+  { email: "newtenant@test.dev", role: null, label: "ผู้ใช้ใหม่ (รออนุมัติ)" },
+];
+
+async function applyDevPreset(db: Db, u: SessionUser): Promise<SessionUser> {
+  const preset = DEV_ACCOUNTS.find((a) => a.email === u.email);
+  if (!preset?.role || u.role) return u;
+  if (preset.role === "owner" && !ownerEmails().includes(u.email)) return u;
+  const [row] = await db.q<SessionUser & Record<string, unknown>>(
+    "update users set role = $2, status = 'active' where id = $1 returning id, email, role, status",
+    [u.id, preset.role],
+  );
+  return row;
+}
+
 export async function authenticate(c: Context, db: Db): Promise<SessionUser | null> {
   if (devAuth()) {
     const devEmail = c.req.header("x-dev-email");
-    if (devEmail && devEmail.includes("@")) return upsertUser(db, devEmail, null);
+    if (devEmail && devEmail.includes("@")) return applyDevPreset(db, await upsertUser(db, devEmail, null));
   }
   const auth = c.req.header("authorization");
   const token = auth?.startsWith("Bearer ") ? auth.slice(7) : null;

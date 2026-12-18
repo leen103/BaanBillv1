@@ -1,6 +1,6 @@
 import { Hono, type Context, type Next } from "hono";
 import type { Me, Utility } from "@baanbill/core";
-import { authenticate, devAuth, ownerEmails, type SessionUser } from "./auth";
+import { authenticate, DEV_ACCOUNTS, devAuth, ownerEmails, type SessionUser } from "./auth";
 import { readMeter } from "./ai";
 import { ConfigError, getDb, type Db, type Row } from "./db";
 import { applySubReading, ensurePeriod, getTariffs, openRound, ownerMonths, tenantMonths, toPeriod, toReading } from "./data";
@@ -22,7 +22,7 @@ app.onError((err, c) => {
 
 // ---------- public ----------
 app.get("/auth/config", (c) =>
-  c.json({ dev: devAuth(), ai: !!process.env.GEMINI_API_KEY, supabase: !!process.env.SUPABASE_URL }),
+  c.json({ dev: devAuth(), devAccounts: devAuth() ? DEV_ACCOUNTS : [], ai: !!process.env.GEMINI_API_KEY, supabase: !!process.env.SUPABASE_URL }),
 );
 
 /** Vercel Cron เรียกวันละครั้ง กันโปรเจกต์ Supabase แผนฟรีถูกพักเพราะไม่มีการใช้งาน 7 วัน */

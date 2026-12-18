@@ -35,7 +35,7 @@ export interface UserRow {
 }
 
 export const api = {
-  config: () => req<{ supabase: boolean; dev: boolean; ai: boolean }>("/auth/config"),
+  config: () => req<{ supabase: boolean; dev: boolean; ai: boolean; devAccounts: { email: string; label: string }[] }>("/auth/config"),
   me: () => req<Me>("/me"),
   setRole: (role: "owner" | "tenant") => req<{ ok: true }>("/me/role", json("POST", { role })),
   ownerMonths: () => req<OwnerMonth[]>("/months"),

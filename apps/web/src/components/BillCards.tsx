@@ -17,7 +17,7 @@ export function UtilitySection(props: {
   const unitLabel = isE ? "หน่วย" : "ลบ.ม.";
   const sub =
     share.units == null
-      ? "หารครึ่งตามที่ตกลง (มิเตอร์หลัก 0 หน่วย)"
+      ? "กรณีพิเศษ · หารครึ่งตามที่ตกลง"
       : who === "tenant"
         ? `${units(share.units)} ${unitLabel} (หลัก ${units(props.mainUnits)} − ย่อย ${units(props.subUnits)})`
         : `${units(share.units)} ${unitLabel} (มิเตอร์ย่อย)`;

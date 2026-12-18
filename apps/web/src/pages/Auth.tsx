@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { devEmail as devStore, signInWithGoogle, signOut } from "../supabase";
 import { Icon, Logo } from "../components/Icon";
-import { BigButton, Blob, ErrorBox, useAsync } from "../components/ui";
+import { BigButton, ErrorBox, useAsync } from "../components/ui";
 import { useSession } from "../session";
 
 /** หน้า 9 · เข้าสู่ระบบด้วย Google */
@@ -23,20 +23,6 @@ export function LoginPage() {
         <p className="muted" style={{ margin: 0 }}>
           ถ่ายมิเตอร์ย่อย ระบบคิดส่วนของลูกบ้านให้ ทั้งสองฝ่ายดูยอดย้อนหลังของตัวเองได้
         </p>
-        <div className="card dark lg stack">
-          <Blob size={110} color="var(--primary)" x="78%" y={-50} />
-          {[
-            ["receipt", "มิเตอร์หลัก (จากบิล)", "1,266", "var(--on-dark)"],
-            ["camera", "− มิเตอร์ย่อย (ถ่ายเอง)", "300", "var(--tertiary)"],
-            ["home", "= ลูกบ้าน", "966", "var(--primary)"],
-          ].map(([icon, l, v, c]) => (
-            <div className="row" key={l}>
-              <Icon name={icon as "home"} size={18} color={c} />
-              <span className="grow small">{l}</span>
-              <span className="num h2" style={{ color: c }}>{v}</span>
-            </div>
-          ))}
-        </div>
         <ErrorBox error={err} />
         <button className="btn block" onClick={() => signInWithGoogle().catch(setErr)} style={{ minHeight: 60, border: "1.5px solid var(--ink)", background: "var(--surface)", fontSize: 17 }}>
           <span className="num" style={{ width: 32, height: 32, borderRadius: 16, background: "var(--surface-alt)", display: "grid", placeItems: "center" }}>G</span>
@@ -49,6 +35,16 @@ export function LoginPage() {
         {cfg.data?.dev && (
           <div className="card alt stack">
             <span className="small" style={{ fontWeight: 600 }}>ล็อกอินทดสอบ (DEV_AUTH)</span>
+            <div className="stack" style={{ gap: 8 }}>
+              {cfg.data.devAccounts.map((a) => (
+                <button key={a.email} className="btn block" style={{ justifyContent: "space-between", textAlign: "left", background: "var(--surface)", border: "1.5px solid var(--line)" }}
+                  onClick={() => { devStore.set(a.email); reload(); }}>
+                  <span>{a.label}</span>
+                  <span className="small muted">{a.email}</span>
+                </button>
+              ))}
+            </div>
+            <span className="small muted">หรือพิมพ์อีเมลอื่น</span>
             <input className="input" value={devEmail} onChange={(e) => setDevEmail(e.target.value)} aria-label="อีเมลทดสอบ" />
             <button className="btn dark" onClick={() => { devStore.set(devEmail); reload(); }}>เข้าด้วยอีเมลนี้</button>
           </div>

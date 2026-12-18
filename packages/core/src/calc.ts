@@ -186,14 +186,15 @@ export interface WaterInput {
   discount?: number;
   /** ค่าน้ำตามบิล (ใช้แทนสูตร เช่นบิลเก่าที่ใช้อัตราอื่น) */
   baseOverride?: number | null;
-  /** สัดส่วนของเจ้าของเมื่อมิเตอร์หลัก 0 หน่วย (ค่าเริ่มต้นหารครึ่ง) */
-  zeroShare?: number;
+  /** กรณีพิเศษเท่านั้น (เช่น มิเตอร์หลักค้างจากอุบัติเหตุ): สัดส่วนของเจ้าของที่ตกลงกัน เช่น 0.5 = หารครึ่ง */
+  zeroShare?: number | null;
   billTotal?: number | null;
 }
 
 /**
  * ค่าน้ำ: ขั้นบันไดจากหน่วยมิเตอร์หลัก (ไม่ต่ำกว่าขั้นต่ำ) แล้วแบ่งตามสัดส่วนหน่วย
- * ถ้ามิเตอร์หลัก 0 หน่วย หารตามสัดส่วนที่ตกลง (ค่าเริ่มต้นคนละครึ่ง)
+ * ปกติ: เจ้าของ = มิเตอร์ย่อย · ลูกบ้าน = หลัก − ย่อย (เหมือนค่าไฟ)
+ * กรณีพิเศษ: ถ้ากำหนด zeroShare จะหารตามสัดส่วนที่ตกลงแทน
  */
 export function splitWater(input: WaterInput, tariffs: Tariffs = DEFAULT_TARIFFS): SplitResult {
   const u = "water" as const;
@@ -209,12 +210,14 @@ export function splitWater(input: WaterInput, tariffs: Tariffs = DEFAULT_TARIFFS
   const t = tierCost(E, tariffs.water.tiers);
   const base = r2((isNum(input.baseOverride) ? input.baseOverride : Math.max(t.cost, minimum)) - (input.discount ?? 0));
   let share: number;
-  if (E === 0) share = input.zeroShare ?? 0.5;
+  const special = isNum(input.zeroShare);
+  if (special) share = input.zeroShare as number;
+  else if (E === 0) return { ok: false, utility: u, code: "no_usage", reason: "มิเตอร์หลักไม่ขยับ (0 หน่วย) · ตรวจบิล กปภ. หรือเปิด \"กรณีพิเศษ: หารตามที่ตกลง\"" };
   else if (H == null) return { ok: false, utility: u, code: "missing_sub", reason: "รอเลขมิเตอร์ย่อย" };
   else if (H > E) return { ok: false, utility: u, code: "sub_exceeds_main", reason: `มิเตอร์ย่อย (${H}) มากกว่ามิเตอร์หลัก (${E}) ควรตรวจมิเตอร์หลัก` };
   else share = H / E;
-  const ownerUnits = E === 0 ? null : H;
-  const tenantUnits = E === 0 || H == null ? null : r3(E - H);
+  const ownerUnits = special ? null : H;
+  const tenantUnits = special || H == null ? null : r3(E - H);
   const s = splitParty(base, 0, service, vat, share, ownerUnits, tenantUnits, 0);
   const diff = isNum(input.billTotal) ? r2(s.total - input.billTotal) : null;
   return {

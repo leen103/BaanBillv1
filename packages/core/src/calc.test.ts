@@ -42,9 +42,29 @@ describe("electric split", () => {
   });
 });
 
+describe("electric split · พ.ย. 69", () => {
+  it("matches PEA bill 5,434.46 (owner 1,407.34 / tenant 4,027.12)", () => {
+    const r = splitElectric({ mainPrev: 6782, mainCur: 7969, subPrev: 3449.6, subCur: 3755.9, ft: 0.1623, billTotal: 5434.46 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.base).toBe(4861.66);
+    expect(r.owner.total).toBe(1407.34);
+    expect(r.tenant.total).toBe(4027.12);
+    expect(r.owner.ft).toBe(49.66);
+    expect(r.tenant.vat).toBe(263.46);
+    expect(r.matchesBill).toBe(true);
+  });
+});
+
 describe("water split", () => {
-  it("ต.ค. 69: main 0 units → minimum split in half, 96.30 each", () => {
-    const r = splitWater({ mainPrev: 1455, mainCur: 1455, billTotal: 192.6 });
+  it("main 0 units without special agreement → flagged, not auto-split", () => {
+    const r = splitWater({ mainPrev: 1455, mainCur: 1455, subPrev: 52.416, subCur: 78.777 });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.code).toBe("no_usage");
+  });
+  it("ต.ค. 69 special case (accident): split in half as agreed, 96.30 each", () => {
+    const r = splitWater({ mainPrev: 1455, mainCur: 1455, zeroShare: 0.5, billTotal: 192.6 });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.owner.total).toBe(96.3);
@@ -73,7 +93,7 @@ describe("water split", () => {
 describe("tenant message", () => {
   it("builds a LINE-ready message", () => {
     const e = splitElectric({ mainPrev: 5516, mainCur: 6782, subPrev: 3149.7, subCur: 3449.6, ft: 0.1623 });
-    const w = splitWater({ mainPrev: 1455, mainCur: 1455 });
+    const w = splitWater({ mainPrev: 1455, mainCur: 1455, zeroShare: 0.5 });
     if (!e.ok || !w.ok) throw new Error("bad");
     const msg = tenantMessage({ month: "2569-10", electric: e, water: w });
     expect(msg).toContain("รวมโอน 4,527.62 บาท");

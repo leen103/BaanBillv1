@@ -168,7 +168,7 @@ export async function ensurePeriod(db: Db, utility: Utility, month: string) {
   const pp = await previousPeriod(db, utility, month);
   await db.q(
     `insert into periods (utility, month, main_prev, sub_prev, ft, service, vat, minimum, zero_share)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, 0.5) on conflict do nothing`,
+     values ($1, $2, $3, $4, $5, $6, $7, $8, null) on conflict do nothing`,
     [
       utility, month, pp?.mainCur ?? null, pp?.subCur ?? null, utility === "electric" ? pp?.ft ?? null : null,
       pp?.service ?? (utility === "electric" ? t.electric.service : t.water.service), pp?.vat ?? t.vat,

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { baht, DEFAULT_TARIFFS, monthLabel, splitElectric, splitWater, units, type Period, type Utility } from "@baanbill/core";
 import { api, ApiError } from "../../api";
 import { Icon } from "../../components/Icon";
-import { BackButton, BigButton, ErrorBox, Loading, Pill, useAsync, useToast } from "../../components/ui";
+import { BackButton, BigButton, ErrorBox, Loading, Pill, Toggle, useAsync, useToast } from "../../components/ui";
 
 type Form = Record<string, string>;
 const num = (v: string | undefined): number | null => (v == null || v.trim() === "" ? null : Number(v.replace(/,/g, "")));
@@ -34,6 +34,7 @@ export function BillEntry() {
       ft: str(p?.ft ?? (isE ? 0.1623 : "")), service: str(p?.service ?? (isE ? t.electric.service : t.water.service)),
       vat: str(p?.vat ?? t.vat), minimum: str(p?.minimum ?? (isE ? "" : t.water.minimum)),
       baseOverride: str(p?.baseOverride), billTotal: str(p?.billTotal), dueDate: str(p?.dueDate), note: str(p?.note),
+      zeroShare: str(p?.zeroShare),
     });
   }, [period.loading, period.data, settings.data, isE]);
 
@@ -41,7 +42,7 @@ export function BillEntry() {
     const t = settings.data?.tariffs ?? DEFAULT_TARIFFS;
     if (isE)
       return splitElectric({ mainPrev: num(f.mainPrev), mainCur: num(f.mainCur), subPrev: num(f.subPrev), subCur: num(f.subCur), ft: num(f.ft) ?? 0, service: num(f.service) ?? undefined, vat: num(f.vat) ?? undefined, billTotal: num(f.billTotal) }, t);
-    return splitWater({ mainPrev: num(f.mainPrev), mainCur: num(f.mainCur), subPrev: num(f.subPrev), subCur: num(f.subCur), minimum: num(f.minimum) ?? undefined, service: num(f.service) ?? undefined, vat: num(f.vat) ?? undefined, baseOverride: num(f.baseOverride), billTotal: num(f.billTotal) }, t);
+    return splitWater({ mainPrev: num(f.mainPrev), mainCur: num(f.mainCur), subPrev: num(f.subPrev), subCur: num(f.subCur), minimum: num(f.minimum) ?? undefined, service: num(f.service) ?? undefined, vat: num(f.vat) ?? undefined, baseOverride: num(f.baseOverride), zeroShare: num(f.zeroShare), billTotal: num(f.billTotal) }, t);
   }, [f, isE, settings.data]);
 
   if (period.loading || settings.loading) return <Loading />;
@@ -62,7 +63,7 @@ export function BillEntry() {
       mainPrev: num(f.mainPrev), mainCur: num(f.mainCur), mainReadDate: f.mainReadDate || null,
       subPrev: num(f.subPrev), subCur: num(f.subCur), subReadDate: f.subReadDate || null,
       service: num(f.service), vat: num(f.vat), billTotal: num(f.billTotal), dueDate: f.dueDate || null, note: f.note || null,
-      ...(isE ? { ft: num(f.ft) } : { minimum: num(f.minimum), baseOverride: num(f.baseOverride) }),
+      ...(isE ? { ft: num(f.ft) } : { minimum: num(f.minimum), baseOverride: num(f.baseOverride), zeroShare: num(f.zeroShare) }),
     };
     try {
       await api.savePeriod(utility as Utility, month, body);
@@ -113,6 +114,15 @@ export function BillEntry() {
           {field("vat", "VAT (0.07 = 7%)")}
           {!isE && field("baseOverride", "ค่าน้ำตามบิล (ถ้าต่างจากสูตร)")}
         </div>
+        {!isE && (
+          <div className="row" style={{ alignItems: "center" }}>
+            <div className="grow stack" style={{ gap: 2 }}>
+              <b>กรณีพิเศษ: หารครึ่งตามที่ตกลง</b>
+              <span className="small muted">ใช้เฉพาะเหตุผิดปกติ เช่น มิเตอร์หลักเสีย/ไม่ขยับ · ปกติคิดตามมิเตอร์ย่อยเหมือนค่าไฟ</span>
+            </div>
+            <Toggle label="กรณีพิเศษ หารครึ่ง" on={num(f.zeroShare) != null} onChange={(v) => setF({ ...f, zeroShare: v ? "0.5" : "" })} />
+          </div>
+        )}
       </div>
       <div className="card stack">
         {field("billTotal", "รวมเงินทั้งสิ้นในบิล (บาท)")}
