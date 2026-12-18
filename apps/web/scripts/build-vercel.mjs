@@ -8,8 +8,9 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// เขียนไว้ที่รากของ repo — Vercel จะใช้ .vercel/output ที่นี่แทนการ build เอง
-const out = path.resolve(root, "../../.vercel/output");
+// เขียน .vercel/output ไว้ที่โฟลเดอร์ที่สั่ง build (Root Directory ของ Vercel)
+// ใช้ได้ทั้ง Root Directory = ./ (รากของ repo) และ = apps/web
+const out = path.resolve(process.env.INIT_CWD || process.cwd(), ".vercel/output");
 const fn = path.join(out, "functions/api.func");
 
 await rm(out, { recursive: true, force: true });
