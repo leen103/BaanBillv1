@@ -248,7 +248,10 @@ a { color: var(--secondary); }
   }
   .side-rail .tab { width: 68px; height: auto; padding: 10px 0; font-size: 12px; }
   .side-rail .cam-btn { margin-top: 20px; }
-  .main { padding: 28px 32px 40px; background: var(--surface-alt); }
+  .main { padding: 28px 32px 40px; background: var(--surface-alt); min-height: 100vh; }
+  /* หน้าล็อกอิน/เลือกบทบาท บนจอใหญ่: การ์ดขาวกลางจอ */
+  .main.auth { display: grid; place-items: center; padding: 40px 24px; }
+  .main.auth .page { width: 100%; max-width: 460px; background: var(--surface); border: 1px solid var(--line); border-radius: 28px; padding: 36px 32px !important; box-shadow: 0 12px 40px rgb(0 0 0 / 0.06); }
   .page { max-width: 760px; }
   .grid-2 { grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); align-items: start; gap: 20px; }
 }

@@ -13,7 +13,7 @@ export function LoginPage() {
   const [devEmail, setDevEmail] = useState("owner@test.dev");
   const [err, setErr] = useState<unknown>(null);
   return (
-    <main className="main">
+    <main className="main auth">
       <div className="page" style={{ paddingTop: 12 }}>
         <div className="row">
           <Logo size={48} />
@@ -24,8 +24,8 @@ export function LoginPage() {
           ถ่ายมิเตอร์ย่อย ระบบคิดส่วนของลูกบ้านให้ ทั้งสองฝ่ายดูยอดย้อนหลังของตัวเองได้
         </p>
         <ErrorBox error={err} />
-        <button className="btn block" onClick={() => signInWithGoogle().catch(setErr)} style={{ minHeight: 60, border: "1.5px solid var(--ink)", background: "var(--surface)", fontSize: 17 }}>
-          <span className="num" style={{ width: 32, height: 32, borderRadius: 16, background: "var(--surface-alt)", display: "grid", placeItems: "center" }}>G</span>
+        <button className="btn primary block" onClick={() => signInWithGoogle().catch(setErr)} style={{ minHeight: 60, fontSize: 17, boxShadow: "0 6px 18px rgb(234 88 12 / 0.28)" }}>
+          <span className="num" style={{ width: 34, height: 34, borderRadius: 17, background: "var(--on-dark)", color: "var(--primary)", display: "grid", placeItems: "center", fontWeight: 700 }}>G</span>
           เข้าสู่ระบบด้วย Google
         </button>
         <div className="row top small muted">
@@ -83,7 +83,7 @@ export function RolePage() {
       note: "เจ้าของกดอนุมัติครั้งแรกครั้งเดียว" },
   ];
   return (
-    <main className="main">
+    <main className="main auth">
       <div className="page">
         <Logo size={44} variant="orange" />
         <span className="pill ok" style={{ width: "fit-content" }}>เข้าสู่ระบบแล้ว · {me?.email}</span>
@@ -128,7 +128,7 @@ export function PendingPage() {
   const { me, reload } = useSession();
   const nav = useNavigate();
   return (
-    <main className="main">
+    <main className="main auth">
       <div className="page" style={{ paddingTop: 40 }}>
         <Logo size={56} />
         <h1 className="h1">รอเจ้าของอนุมัติ</h1>

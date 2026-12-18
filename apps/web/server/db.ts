@@ -12,9 +12,23 @@ let db: Db | null = null;
 
 export class ConfigError extends Error {}
 
+/**
+ * DATABASE_URL จาก Supabase (Transaction pooler) — ใส่รหัสผ่านแยกใน DATABASE_PASSWORD ได้
+ * ถ้า DATABASE_URL ยังมี [YOUR-DATABASE-PASSWORD] / [YOUR-PASSWORD] อยู่ จะแทนด้วย DATABASE_PASSWORD
+ */
+function databaseUrl(): string | undefined {
+  const raw = process.env.DATABASE_URL;
+  const pw = process.env.DATABASE_PASSWORD;
+  if (!raw) return undefined;
+  const placeholder = /\[YOUR-(?:DATABASE-)?PASSWORD\]/;
+  if (!placeholder.test(raw)) return raw;
+  if (!pw) throw new ConfigError("DATABASE_URL ยังไม่มีรหัสผ่าน · ใส่ DATABASE_PASSWORD ใน Vercel");
+  return raw.replace(placeholder, encodeURIComponent(pw));
+}
+
 export async function getDb(): Promise<Db> {
   if (db) return db;
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   if (!url && process.env.VERCEL) throw new ConfigError("ยังไม่ได้ตั้ง DATABASE_URL ใน Vercel → Settings → Environment Variables");
   if (url) {
     const { default: postgres } = await import("postgres");
