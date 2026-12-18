@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { baht, monthLabel, r2, units } from "@baanbill/core";
+import { api } from "../../api";
+import { BarChart } from "../../components/Charts";
+import { ErrorBox, Loading, Pill, RoleChip, useAsync } from "../../components/ui";
+import { okSplit } from "./OwnerHome";
+
+/** หน้า 7 · ประวัติ (เจ้าของ เห็นทั้งสองฝั่ง) */
+export function OwnerHistory() {
+  const months = useAsync(() => api.ownerMonths(), []);
+  const [filter, setFilter] = useState<"all" | "electric" | "water" | "unpaid">("all");
+  if (months.loading) return <Loading />;
+  const list = months.data ?? [];
+  const received = r2(list.reduce((a, m) => a + (m.payment?.amountReceived ?? 0), 0));
+  const rows = list
+    .flatMap((m) =>
+      (["electric", "water"] as const).map((u) => ({ m, u, s: okSplit(m[u].split), p: m[u].period })),
+    )
+    .filter((x) => x.p)
+    .filter((x) => (filter === "all" ? true : filter === "unpaid" ? x.m.payment?.status !== "paid" && !!x.s : x.u === filter))
+    .reverse();
+  return (
+    <div className="page">
+      <RoleChip role="owner" />
+      <div>
+        <h1 className="h1">ประวัติ</h1>
+        <div className="muted small">ลูกบ้านโอนแล้วรวม {baht(received)} บาท</div>
+      </div>
+      <ErrorBox error={months.error} />
+      <div className="chips">
+        {([["all", "ทั้งหมด"], ["electric", "ไฟฟ้า"], ["water", "น้ำ"], ["unpaid", "รอยืนยันรับเงิน"]] as const).map(([k, l]) => (
+          <button key={k} className={`chip ${filter === k ? "on" : ""}`} onClick={() => setFilter(k)}>{l}</button>
+        ))}
+      </div>
+      <div className="card dark stack">
+        <div className="row small"><b className="grow">หน่วยไฟที่ใช้ (kWh)</b></div>
+        <BarChart
+          data={list.filter((m) => m.electric.period).map((m) => {
+            const s = okSplit(m.electric.split);
+            return { month: m.month, top: s ? s.tenant.units : null, bottom: s ? s.owner.units : null };
+          })}
+          topColor="var(--primary)"
+          bottomColor="var(--tertiary)"
+        />
+        <div className="legend"><span><i style={{ background: "var(--primary)" }} />ลูกบ้าน</span><span><i style={{ background: "var(--tertiary)" }} />เจ้าของ</span></div>
+      </div>
+      {rows.map(({ m, u, s, p }) => (
+        <Link key={`${m.month}-${u}`} to={`/bills?month=${m.month}`} className="card alt stack" style={{ gap: 4, textDecoration: "none", color: "inherit" }}>
+          <div className="row">
+            <span className="grow xs" style={{ fontWeight: 600, color: u === "electric" ? "var(--primary)" : "var(--secondary)" }}>
+              {u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"} · {monthLabel(m.month)}
+            </span>
+            {!s ? <Pill tone="warn">ยังแบ่งไม่ได้</Pill> : m.payment?.status === "paid" ? <Pill tone="ok">ได้รับแล้ว</Pill> : <Pill tone="info">รอรับเงิน</Pill>}
+          </div>
+          <div className="row">
+            <span className="grow h3">
+              {s ? `${units(s.totalUnits)} → ลูกบ้าน ${s.tenant.units == null ? "หารครึ่ง" : units(s.tenant.units)}` : m[u].split && !m[u].split!.ok ? (m[u].split as { reason: string }).reason : "–"}
+            </span>
+            <span className="num h3">{s ? baht(s.tenant.total) : baht(p?.billTotal)}</span>
+          </div>
+          <span className="xs muted">{p?.note ?? ""}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,19 @@
+{
+  "name": "baanbill",
+  "private": true,
+  "version": "1.0.0",
+  "description": "BaanBill · สมุดค่าน้ำค่าไฟ — แบ่งบิลค่าน้ำค่าไฟระหว่างเจ้าของ (มิเตอร์ย่อย) และลูกบ้าน (มิเตอร์หลัก − มิเตอร์ย่อย)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/web",
+    "test": "npm run test -w packages/core",
+    "typecheck": "npm run typecheck -w packages/core && npm run typecheck -w apps/web",
+    "build": "npm run build:vercel -w apps/web"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

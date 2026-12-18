@@ -1,0 +1,189 @@
+import {
+  DEFAULT_TARIFFS,
+  r2,
+  splitElectric,
+  splitWater,
+  type OwnerMonth,
+  type Payment,
+  type Period,
+  type Reading,
+  type SplitResult,
+  type Tariffs,
+  type TenantMonth,
+  type TenantUtility,
+  type Utility,
+} from "@baanbill/core";
+import type { Db, Row } from "./db";
+
+const n = (v: unknown): number | null => (v == null ? null : typeof v === "number" ? v : Number(v));
+const s = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString() : String(v));
+
+export function toPeriod(r: Row): Period {
+  return {
+    utility: r.utility as Utility,
+    month: String(r.month),
+    mainPrev: n(r.main_prev),
+    mainCur: n(r.main_cur),
+    mainReadDate: s(r.main_read_date),
+    subPrev: n(r.sub_prev),
+    subCur: n(r.sub_cur),
+    subReadDate: s(r.sub_read_date),
+    ft: n(r.ft),
+    service: n(r.service),
+    vat: n(r.vat),
+    minimum: n(r.minimum),
+    discount: n(r.discount),
+    baseOverride: n(r.base_override),
+    zeroShare: n(r.zero_share),
+    billTotal: n(r.bill_total),
+    dueDate: s(r.due_date),
+    note: s(r.note),
+    updatedAt: s(r.updated_at) ?? undefined,
+  };
+}
+
+export function toReading(r: Row): Reading {
+  return {
+    id: String(r.id),
+    utility: r.utility as Utility,
+    month: String(r.month),
+    value: n(r.value),
+    aiValue: n(r.ai_value),
+    aiConfidence: (r.ai_confidence as Reading["aiConfidence"]) ?? null,
+    aiNote: s(r.ai_note),
+    readDate: s(r.read_date),
+    hasPhoto: r.photo_id != null,
+    takenByRole: (r.taker_role as Reading["takenByRole"]) ?? "owner",
+    takenByEmail: s(r.taker_email) ?? undefined,
+    status: r.status as Reading["status"],
+    prevValue: n(r.prev_value),
+    reviewNote: s(r.review_note),
+    createdAt: s(r.created_at) ?? "",
+  };
+}
+
+export async function getTariffs(db: Db): Promise<Tariffs> {
+  const [row] = await db.q<{ value: string }>("select value from settings where key = 'tariffs'");
+  if (!row) return DEFAULT_TARIFFS;
+  try {
+    return { ...DEFAULT_TARIFFS, ...(JSON.parse(row.value) as Partial<Tariffs>) };
+  } catch {
+    return DEFAULT_TARIFFS;
+  }
+}
+
+export function computeSplit(p: Period | null, t: Tariffs): SplitResult | null {
+  if (!p) return null;
+  if (p.utility === "electric")
+    return splitElectric(
+      { mainPrev: p.mainPrev, mainCur: p.mainCur, subPrev: p.subPrev, subCur: p.subCur, ft: p.ft ?? 0, service: p.service ?? undefined, vat: p.vat ?? undefined, billTotal: p.billTotal },
+      t,
+    );
+  return splitWater(
+    {
+      mainPrev: p.mainPrev, mainCur: p.mainCur, subPrev: p.subPrev, subCur: p.subCur, minimum: p.minimum ?? undefined, service: p.service ?? undefined,
+      vat: p.vat ?? undefined, discount: p.discount ?? undefined, baseOverride: p.baseOverride, zeroShare: p.zeroShare ?? undefined, billTotal: p.billTotal,
+    },
+    t,
+  );
+}
+
+function paymentFor(month: string, due: number | null, row: Row | undefined): Payment | null {
+  if (due == null) return null;
+  const received = row ? n(row.amount_received) : null;
+  const status: Payment["status"] = received == null ? "unpaid" : received + 0.005 >= due ? "paid" : "partial";
+  return { month, amountDue: due, amountReceived: received, receivedDate: row ? s(row.received_date) : null, status, confirmedAt: row ? s(row.confirmed_at) : null };
+}
+
+/** สรุปทุกเดือนมุมมองเจ้าของ (เห็นทั้งสองฝ่าย) */
+export async function ownerMonths(db: Db): Promise<OwnerMonth[]> {
+  const [periodRows, paymentRows, t] = await Promise.all([db.q("select * from periods order by month"), db.q("select * from payments"), getTariffs(db)]);
+  const periods = periodRows.map(toPeriod);
+  const payments = new Map(paymentRows.map((r) => [String(r.month), r]));
+  const months = [...new Set(periods.map((p) => p.month))].sort();
+  return months.map((month) => {
+    const pe = periods.find((p) => p.month === month && p.utility === "electric") ?? null;
+    const pw = periods.find((p) => p.month === month && p.utility === "water") ?? null;
+    const se = computeSplit(pe, t);
+    const sw = computeSplit(pw, t);
+    const parts = [se, sw].filter((x): x is Extract<SplitResult, { ok: true }> => !!x && x.ok);
+    const tenantTotal = parts.length ? r2(parts.reduce((a, x) => a + x.tenant.total, 0)) : null;
+    const ownerTotal = parts.length ? r2(parts.reduce((a, x) => a + x.owner.total, 0)) : null;
+    return { month, electric: { period: pe, split: se }, water: { period: pw, split: sw }, tenantTotal, ownerTotal, payment: paymentFor(month, tenantTotal, payments.get(month)) };
+  });
+}
+
+function tenantUtility(p: Period | null, split: SplitResult | null): TenantUtility {
+  const empty = { mainUnits: null, subUnits: null, avgRate: null, ftRate: null, serviceTotal: null, share: null, status: "waiting" as const };
+  if (!p || !split) return { ...empty, reason: "ยังไม่มีบิล" };
+  if (!split.ok) return { ...empty, reason: split.reason };
+  return {
+    mainUnits: split.totalUnits,
+    subUnits: split.owner.units,
+    avgRate: split.avgRate,
+    ftRate: p.utility === "electric" ? p.ft : null,
+    serviceTotal: split.service,
+    share: split.tenant,
+    status: "ready",
+  };
+}
+
+/** สรุปทุกเดือนมุมมองลูกบ้าน (เห็นเฉพาะส่วนของตัวเอง) */
+export async function tenantMonths(db: Db): Promise<TenantMonth[]> {
+  return (await ownerMonths(db)).map((m) => ({
+    month: m.month,
+    electric: tenantUtility(m.electric.period, m.electric.split),
+    water: tenantUtility(m.water.period, m.water.split),
+    total: m.tenantTotal,
+    dueDate: m.electric.period?.dueDate ?? m.water.period?.dueDate ?? null,
+    payment: m.payment,
+  }));
+}
+
+export function nextMonthKey(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return m >= 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+/** รอบที่เปิดอยู่ของแต่ละสาธารณูปโภค (รอบล่าสุดที่ยังไม่มีเลขมิเตอร์ หรือรอบถัดไป) */
+export async function openRound(db: Db, utility: Utility): Promise<{ month: string; prevSub: number | null; prevSubDate: string | null }> {
+  const rows = (await db.q("select * from periods where utility = $1 order by month desc limit 2", [utility])).map(toPeriod);
+  const latest = rows[0];
+  if (!latest) {
+    const d = new Date();
+    return { month: `${d.getFullYear() + 543}-${String(d.getMonth() + 1).padStart(2, "0")}`, prevSub: null, prevSubDate: null };
+  }
+  if (latest.mainCur == null && latest.subCur == null) return { month: latest.month, prevSub: latest.subPrev, prevSubDate: rows[1]?.subReadDate ?? null };
+  return { month: nextMonthKey(latest.month), prevSub: latest.subCur, prevSubDate: latest.subReadDate };
+}
+
+async function previousPeriod(db: Db, utility: Utility, month: string): Promise<Period | null> {
+  const [row] = await db.q("select * from periods where utility = $1 and month < $2 order by month desc limit 1", [utility, month]);
+  return row ? toPeriod(row) : null;
+}
+
+/** สร้างรอบบิลใหม่ (ถ้ายังไม่มี) โดยดึงค่าตั้งต้นจากรอบก่อน */
+export async function ensurePeriod(db: Db, utility: Utility, month: string) {
+  const t = await getTariffs(db);
+  const pp = await previousPeriod(db, utility, month);
+  await db.q(
+    `insert into periods (utility, month, main_prev, sub_prev, ft, service, vat, minimum, zero_share)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, 0.5) on conflict do nothing`,
+    [
+      utility, month, pp?.mainCur ?? null, pp?.subCur ?? null, utility === "electric" ? pp?.ft ?? null : null,
+      pp?.service ?? (utility === "electric" ? t.electric.service : t.water.service), pp?.vat ?? t.vat,
+      utility === "water" ? pp?.minimum ?? t.water.minimum : null,
+    ],
+  );
+}
+
+/** ใส่เลขมิเตอร์ย่อยที่อนุมัติแล้วลงรอบบิล */
+export async function applySubReading(db: Db, utility: Utility, month: string, value: number, readDate: string | null) {
+  await ensurePeriod(db, utility, month);
+  const pp = await previousPeriod(db, utility, month);
+  await db.q(
+    `update periods set sub_cur = $3, sub_read_date = $4, sub_prev = coalesce(sub_prev, $5), updated_at = now()
+     where utility = $1 and month = $2`,
+    [utility, month, value, readDate, pp?.subCur ?? null],
+  );
+}

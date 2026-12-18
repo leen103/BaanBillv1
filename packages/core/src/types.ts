@@ -1,0 +1,95 @@
+import type { PartyShare, SplitResult } from "./calc";
+
+export type Utility = "electric" | "water";
+export type Role = "owner" | "tenant";
+export type UserStatus = "active" | "pending";
+export type ReadingStatus = "draft" | "pending" | "approved" | "rejected" | "retake";
+export type PaymentStatus = "unpaid" | "partial" | "paid";
+
+export interface Me {
+  id: string;
+  email: string;
+  role: Role | null;
+  status: UserStatus;
+  canBeOwner: boolean;
+}
+
+/** ข้อมูลบิล 1 รอบ ของ 1 สาธารณูปโภค (เดือนแบบ พ.ศ. "2569-10") */
+export interface Period {
+  utility: Utility;
+  month: string;
+  mainPrev: number | null;
+  mainCur: number | null;
+  mainReadDate: string | null;
+  subPrev: number | null;
+  subCur: number | null;
+  subReadDate: string | null;
+  ft: number | null;
+  service: number | null;
+  vat: number | null;
+  minimum: number | null;
+  discount: number | null;
+  baseOverride: number | null;
+  zeroShare: number | null;
+  billTotal: number | null;
+  dueDate: string | null;
+  note: string | null;
+  updatedAt?: string;
+}
+
+export interface Reading {
+  id: string;
+  utility: Utility;
+  month: string;
+  value: number | null;
+  aiValue: number | null;
+  aiConfidence: "high" | "medium" | "low" | null;
+  aiNote: string | null;
+  readDate: string | null;
+  hasPhoto: boolean;
+  takenByRole: Role;
+  takenByEmail?: string;
+  status: ReadingStatus;
+  prevValue: number | null;
+  reviewNote: string | null;
+  createdAt: string;
+}
+
+export interface Payment {
+  month: string;
+  amountDue: number;
+  amountReceived: number | null;
+  receivedDate: string | null;
+  status: PaymentStatus;
+  confirmedAt: string | null;
+}
+
+export interface OwnerMonth {
+  month: string;
+  electric: { period: Period | null; split: SplitResult | null };
+  water: { period: Period | null; split: SplitResult | null };
+  tenantTotal: number | null;
+  ownerTotal: number | null;
+  payment: Payment | null;
+}
+
+export interface TenantUtility {
+  /** หน่วยรวมมิเตอร์หลัก / มิเตอร์ย่อย (เพื่อให้ตรวจสูตรได้) */
+  mainUnits: number | null;
+  subUnits: number | null;
+  avgRate: number | null;
+  ftRate: number | null;
+  serviceTotal: number | null;
+  share: PartyShare | null;
+  status: "ready" | "waiting";
+  reason?: string;
+}
+
+export interface TenantMonth {
+  month: string;
+  electric: TenantUtility;
+  water: TenantUtility;
+  total: number | null;
+  dueDate: string | null;
+  payment: Payment | null;
+}
