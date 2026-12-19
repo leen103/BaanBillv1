@@ -40,7 +40,7 @@ export function CapturePage() {
     for (const [i, file] of [...files].entries()) {
       setBusy(`กำลังอ่านเลขจากรูป ${i + 1}/${files.length}…`);
       try {
-        const blob = await compressImage(file);
+        const blob = await compressImage(file, 1280);
         const form = new FormData();
         form.set("utility", utility);
         form.set("month", rounds.data?.[utility].month ?? "");

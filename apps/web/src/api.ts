@@ -48,6 +48,7 @@ export const api = {
   tenantMonths: () => req<TenantMonth[]>("/months"),
   openRounds: () => req<Record<Utility, OpenRound>>("/rounds/open"),
   period: (u: Utility, m: string) => req<Period>(`/periods/${u}/${m}`),
+  lockedPrev: (u: Utility, m: string) => req<{ mainPrev: number | null; subPrev: number | null }>(`/periods/${u}/${m}/prev`),
   savePeriod: (u: Utility, m: string, body: Partial<Period>) => req<Period>(`/periods/${u}/${m}`, json("PUT", body)),
   readings: (status?: string) => req<Reading[]>(`/readings${status ? `?status=${status}` : ""}`),
   uploadReading: (form: FormData) => req<Reading>("/readings", { method: "POST", body: form }),

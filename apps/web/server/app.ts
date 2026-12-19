@@ -1,5 +1,6 @@
 import { Hono, type Context, type Next } from "hono";
 import type { Me, Utility } from "@baanbill/core";
+import { monthLabel } from "@baanbill/core";
 import { authenticate, DEV_ACCOUNTS, devAuth, ownerEmails, type SessionUser } from "./auth";
 import { readBill, readMeter, type AiBill } from "./ai";
 import { ConfigError, getDb, type Db, type Row } from "./db";
@@ -12,7 +13,7 @@ const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const isUtility = (u: string | undefined): u is Utility => u === "electric" || u === "water";
 const isMonth = (m: string | undefined): m is string => !!m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 const today = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10); // เวลาไทย
-const bad = (c: Context, msg: string, status: 400 | 401 | 403 | 404 = 400) => c.json({ error: msg }, status);
+const bad = (c: Context, msg: string, status: 400 | 401 | 403 | 404 | 409 = 400) => c.json({ error: msg }, status);
 
 app.onError((err, c) => {
   console.error(err);
@@ -114,6 +115,32 @@ const PERIOD_FIELDS: Record<string, string> = {
   baseOverride: "base_override", zeroShare: "zero_share", ownerFixed: "owner_fixed", billTotal: "bill_total", dueDate: "due_date", note: "note",
 };
 const TEXT_FIELDS = new Set(["mainReadDate", "subReadDate", "dueDate", "note"]);
+
+/** รอบนี้มีบิลแล้วหรือยัง (บันทึกแล้ว หรือส่งรอตรวจอยู่) → คืนข้อความเตือน · ไม่มี = null */
+async function billDone(db: Db, utility: string, month: string, exceptId?: string): Promise<string | null> {
+  const name = `${utility === "electric" ? "บิลค่าไฟ" : "บิลค่าน้ำ"}รอบ ${monthLabel(month, true)}`;
+  const [b] = await db.q<{ status: string }>(
+    "select status from bills where utility = $1 and month = $2 and status in ('pending','approved') and id::text <> $3 limit 1",
+    [utility, month, exceptId ?? ""],
+  );
+  if (b) return b.status === "pending" ? `${name} ส่งแล้ว กำลังรอเจ้าของตรวจ — ไม่ต้องถ่ายซ้ำ` : `${name} บันทึกแล้ว — ไม่ต้องถ่ายซ้ำ`;
+  const [p] = await db.q("select 1 from periods where utility = $1 and month = $2 and main_cur is not null and bill_total is not null", [utility, month]);
+  return p ? `${name} บันทึกแล้ว — ไม่ต้องถ่ายซ้ำ (เจ้าของแก้ได้ที่หน้ารอบบิล)` : null;
+}
+
+/** เลข "ครั้งก่อน" ล็อกตามเลข "ครั้งนี้" ของรอบก่อนหน้า — กันแก้แล้วยอดเพี้ยน (ไม่มีรอบก่อน = ยังกรอกเองได้) */
+async function lockedPrev(db: Db, utility: string, month: string): Promise<{ mainPrev: number | null; subPrev: number | null }> {
+  const [m] = await db.q<{ main_cur: number }>("select main_cur from periods where utility = $1 and month < $2 and main_cur is not null order by month desc limit 1", [utility, month]);
+  const [s] = await db.q<{ sub_cur: number }>("select sub_cur from periods where utility = $1 and month < $2 and sub_cur is not null order by month desc limit 1", [utility, month]);
+  return { mainPrev: m ? Number(m.main_cur) : null, subPrev: s ? Number(s.sub_cur) : null };
+}
+
+app.get("/periods/:utility/:month/prev", async (c) => {
+  const utility = c.req.param("utility");
+  const month = c.req.param("month");
+  if (!isUtility(utility) || !isMonth(month)) return bad(c, "utility/month ไม่ถูกต้อง");
+  return c.json(await lockedPrev(c.get("db"), utility, month));
+});
 
 app.get("/periods/:utility/:month", requireOwner, async (c) => {
   const [row] = await c.get("db").q("select * from periods where utility = $1 and month = $2", [c.req.param("utility"), c.req.param("month")]);
@@ -289,6 +316,11 @@ app.post("/bills", async (c) => {
   const utility = String(form.get("utility") ?? "");
   if (!isUtility(utility)) return bad(c, "utility ไม่ถูกต้อง");
   const photo = form.get("photo") as unknown as File | string | null;
+  const askMonth = String(form.get("month") ?? "");
+  if (isMonth(askMonth)) {
+    const dup = await billDone(db, utility, askMonth);
+    if (dup) return bad(c, dup, 409);
+  }
   let photoId: string | null = null;
   let ai: AiBill = { month: null, mainPrev: null, mainCur: null, mainReadDate: null, ft: null, billTotal: null, dueDate: null, confidence: null, note: null };
   if (photo instanceof File) {
@@ -301,18 +333,17 @@ app.post("/bills", async (c) => {
   }
   const m = String(form.get("month") ?? "");
   const month = isMonth(m) ? m : ai.month && isMonth(ai.month) ? ai.month : await defaultBillMonth(db, utility);
-  // บิลไม่ชัด / ไม่มี AI: เลขครั้งก่อนใช้เลขครั้งนี้ของรอบก่อนหน้า
-  if (ai.mainPrev == null) {
-    const [pp] = await db.q<{ main_cur: number }>("select main_cur from periods where utility = $1 and month < $2 and main_cur is not null order by month desc limit 1", [utility, month]);
-    if (pp) ai.mainPrev = Number(pp.main_cur);
-  }
+  // เลขครั้งก่อน = เลขครั้งนี้ของรอบก่อนหน้าเสมอ (ล็อก) · AI อ่านได้ต่างจากนี้ → แจ้งเตือนเฉย ๆ
+  const lock = await lockedPrev(db, utility, month);
+  const aiPrev = ai.mainPrev;
+  if (lock.mainPrev != null) ai.mainPrev = lock.mainPrev;
   const [row] = await db.q<{ id: string }>(
     `insert into bills (utility, month, photo_id, main_prev, main_cur, main_read_date, ft, bill_total, due_date, ai, taken_by, status)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'draft') returning id`,
     [utility, month, photoId, ai.mainPrev, ai.mainCur, ai.mainReadDate, ai.ft, ai.billTotal, ai.dueDate, photoId ? JSON.stringify(ai) : null, u.id],
   );
   const [full] = await db.q(`${BILL_SELECT} where b.id = $1`, [row.id]);
-  return c.json(toBill(full));
+  return c.json({ ...toBill(full), prevLocked: lock.mainPrev != null && u.role !== "owner", prevFromLast: lock.mainPrev, aiPrev, duplicate: await billDone(db, utility, month, row.id) });
 });
 
 /** ผู้อัปโหลดยืนยันค่า: เจ้าของ → อนุมัติ + ใส่ลงรอบบิลทันที · ลูกบ้าน → รอเจ้าของตรวจ */
@@ -328,6 +359,13 @@ app.patch("/bills/:id/confirm", async (c) => {
   if (row.status !== "draft") return bad(c, "รายการนี้ส่งไปแล้ว");
   const month = isMonth(body.month) ? body.month : String(row.month);
   const f = parsed.fields!;
+  // ลูกบ้านแก้เลขครั้งก่อนไม่ได้ (ล็อกตามเดือนก่อน) · เจ้าของแก้ได้
+  if (u.role !== "owner") {
+    const lockC = await lockedPrev(db, String(row.utility), month);
+    if (lockC.mainPrev != null) f.mainPrev = lockC.mainPrev;
+  }
+  const dupC = await billDone(db, String(row.utility), month, String(row.id));
+  if (dupC) return bad(c, dupC, 409);
   const status = u.role === "owner" ? "approved" : "pending";
   await db.q(
     `update bills set month = $2, main_prev = $3, main_cur = $4, main_read_date = $5, ft = $6, bill_total = $7, due_date = $8, status = $9,

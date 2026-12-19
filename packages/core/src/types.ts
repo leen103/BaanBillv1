@@ -119,6 +119,14 @@ export type BillStatus = "draft" | "pending" | "approved" | "rejected";
 
 /** รูปบิลที่เจ้าของหรือลูกบ้านอัปโหลด */
 export interface Bill extends BillFields {
+  /** ลูกบ้าน + มีรอบก่อนหน้า → เลขครั้งก่อนถูกล็อก แก้ไม่ได้ (เจ้าของแก้ได้) */
+  prevLocked?: boolean;
+  /** เลขครั้งนี้ของรอบก่อนหน้า */
+  prevFromLast?: number | null;
+  /** รอบนี้มีบิลแล้ว → ข้อความเตือน ห้ามส่งซ้ำ */
+  duplicate?: string | null;
+  /** เลขครั้งก่อนที่ AI อ่านจากบิล (ใช้เตือนถ้าไม่ตรง) */
+  aiPrev?: number | null;
   id: string;
   utility: Utility;
   month: string;

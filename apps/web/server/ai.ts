@@ -9,17 +9,18 @@ const RETRY = new Set([429, 500, 502, 503, 504]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** เรียก Gemini — ถ้าเซิร์ฟเวอร์ Google ยุ่ง (503/429) จะลองซ้ำ แล้วสลับไปโมเดลสำรอง */
 async function callGemini(key: string, prompt: string, image: Uint8Array, mime: string): Promise<{ text: string } | { status: number }> {
-  const models = [process.env.GEMINI_MODEL || "gemini-flash-latest", ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.6-flash,gemini-3.5-flash-lite").split(",")]
+  const models = (process.env.GEMINI_MODELS || "gemini-3.6-flash,gemini-flash-latest,gemini-3.5-flash-lite").split(",")
     .map((m) => m.trim())
     .filter((m, i, a) => m && a.indexOf(m) === i);
-  const body = JSON.stringify({
-    contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: Buffer.from(image).toString("base64") } }] }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0 },
-  });
+  const contents = [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: Buffer.from(image).toString("base64") } }] }];
+  // อ่านเลขไม่ต้อง "คิดนาน" → ตั้ง thinking ต่ำสุด ช่วยให้เร็วขึ้นมาก (ถ้าโมเดลไม่รองรับจะลองแบบไม่ตั้งแทน)
+  const fast = JSON.stringify({ contents, generationConfig: { responseMimeType: "application/json", temperature: 0, thinkingConfig: { thinkingLevel: "minimal" } } });
+  const plain = JSON.stringify({ contents, generationConfig: { responseMimeType: "application/json", temperature: 0 } });
   let last = 0;
   const deadline = Date.now() + 45_000; // ทั้งหมดไม่เกิน 45 วิ (ฟังก์ชันตัดที่ 60 วิ)
-  for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+  for (const [mi, model] of models.entries()) {
+    let body = fast;
+    for (let attempt = 0; attempt < 3; attempt++) {
       const left = deadline - Date.now();
       if (left < 3000) return { status: last || 504 };
       let res: Response;
@@ -28,7 +29,7 @@ async function callGemini(key: string, prompt: string, image: Uint8Array, mime: 
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": key },
           body,
-          signal: AbortSignal.timeout(Math.min(20_000, left)),
+          signal: AbortSignal.timeout(Math.min(mi === 0 ? 25_000 : 12_000, left)),
         });
       } catch {
         console.warn(`gemini ${model} -> timeout`);
@@ -42,9 +43,10 @@ async function callGemini(key: string, prompt: string, image: Uint8Array, mime: 
       }
       last = res.status;
       console.warn(`gemini ${model} -> ${res.status}`);
+      if (res.status === 400 && body === fast) { body = plain; continue; } // ไม่รองรับ thinkingLevel
       if (res.status === 404 || res.status === 400) break; // ชื่อโมเดลใช้ไม่ได้ → ข้ามไปตัวถัดไป
       if (!RETRY.has(res.status)) return { status: res.status };
-      if (attempt === 0) await sleep(1200);
+      break; // ยุ่ง (503/429) → ข้ามไปโมเดลถัดไปเลย ไม่รอซ้ำตัวเดิม
     }
   }
   return { status: last };

@@ -47,10 +47,12 @@ export function BillEntry() {
 
   if (period.loading || settings.loading) return <Loading />;
 
-  const field = (key: string, label: string, opts: { hint?: string; type?: string } = {}) => (
+  const field = (key: string, label: string, opts: { hint?: string; type?: string; locked?: boolean } = {}) => (
     <div className="field" key={key}>
-      <label htmlFor={key}>{label}</label>
-      <input id={key} className="input" type={opts.type ?? "text"} inputMode={opts.type ? undefined : "decimal"} value={f[key] ?? ""} onChange={(e) => setF({ ...f, [key]: e.target.value })} />
+      <label htmlFor={key}>{label}{opts.locked && " 🔒"}</label>
+      <input id={key} className="input" type={opts.type ?? "text"} inputMode={opts.type ? undefined : "decimal"} value={f[key] ?? ""}
+        readOnly={opts.locked} style={opts.locked ? { background: "var(--surface-alt)", color: "var(--muted)" } : undefined}
+        onChange={(e) => !opts.locked && setF({ ...f, [key]: e.target.value })} />
       {opts.hint && <span className="hint">{opts.hint}</span>}
     </div>
   );

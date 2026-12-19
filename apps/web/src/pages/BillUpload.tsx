@@ -47,7 +47,7 @@ export function BillUploadPage() {
     setError(null);
     setBusy("กำลังอ่านค่าจากบิล…");
     try {
-      const blob = await compressImage(file, 2200);
+      const blob = await compressImage(file, 1800);
       const fd = new FormData();
       fd.set("utility", utility);
       if (params.get("month")) fd.set("month", params.get("month")!);
@@ -85,11 +85,12 @@ export function BillUploadPage() {
     const f = formToFields(form);
     const used = f.mainPrev != null && f.mainCur != null ? f.mainCur - f.mainPrev : null;
     const bad = used != null && used < 0;
-    const field = (k: keyof Form, label: string, opts: { type?: string; hint?: string } = {}) => (
+    const field = (k: keyof Form, label: string, opts: { type?: string; hint?: string; locked?: boolean } = {}) => (
       <div className="field">
-        <label htmlFor={`b-${k}`}>{label}</label>
+        <label htmlFor={`b-${k}`}>{label}{opts.locked && " 🔒"}</label>
         <input id={`b-${k}`} className="input" type={opts.type ?? "text"} inputMode={opts.type ? undefined : "decimal"} value={form[k]}
-          onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+          readOnly={opts.locked} aria-readonly={opts.locked} style={opts.locked ? { background: "var(--surface-alt)", color: "var(--muted)" } : undefined}
+          onChange={(e) => !opts.locked && setForm({ ...form, [k]: e.target.value })} />
         {opts.hint && <span className="xs muted">{opts.hint}</span>}
       </div>
     );
@@ -114,7 +115,10 @@ export function BillUploadPage() {
           {field("month", "รอบบิล (พ.ศ. ปี-เดือน เช่น 2569-12)")}
           <div className="h3">มิเตอร์หลัก</div>
           <div className="cols-2">
-            {field("mainPrev", "เลขครั้งก่อน")}
+            {field("mainPrev", "เลขครั้งก่อน", {
+              locked: !!bill.prevLocked,
+              hint: bill.prevLocked ? "ล็อกตามเดือนก่อน · แก้ได้เฉพาะเจ้าของ" : bill.prevFromLast != null ? `จากเดือนก่อน ${units(bill.prevFromLast)} · เจ้าของแก้ได้` : undefined,
+            })}
             {field("mainCur", "เลขครั้งนี้ (บนบิล)", { hint: used != null ? `ใช้ไป ${units(used)} ${m.unit}` : undefined })}
           </div>
           {field("mainReadDate", "วันที่อ่านมิเตอร์", { type: "date" })}
@@ -127,6 +131,10 @@ export function BillUploadPage() {
             {field("dueDate", "กำหนดชำระ", { type: "date" })}
           </div>
         </div>
+        {bill.duplicate && form.month === bill.month && <div className="card soft-tertiary row top small"><Icon name="alert" size={18} /> {bill.duplicate} · ถ้า AI อ่านรอบบิลผิด แก้ช่อง “รอบบิล” ได้</div>}
+        {bill.prevFromLast != null && bill.aiPrev != null && Math.abs(bill.aiPrev - bill.prevFromLast) > 0.01 && (
+          <div className="card soft-tertiary row top small"><Icon name="alert" size={18} /> บนบิลเลขครั้งก่อนคือ {units(bill.aiPrev)} แต่ในระบบเดือนก่อนจบที่ {units(bill.prevFromLast)} — {bill.prevLocked ? `ระบบใช้ ${units(bill.prevFromLast)} ถ้าไม่ถูก ให้เจ้าของแก้` : "เจ้าของตรวจให้ตรงกับบิล"}</div>
+        )}
         {(f.mainCur == null || f.billTotal == null) && <div className="xs muted">ต้องกรอกอย่างน้อย <b>เลขครั้งนี้</b> และ <b>รวมเงินที่ต้องชำระ</b></div>}
         {bad && <div className="card soft-tertiary row top small"><Icon name="alert" size={18} /> เลขครั้งนี้น้อยกว่าครั้งก่อน ตรวจอีกครั้ง</div>}
         {isTenant && <div className="card soft-tertiary row top small"><Icon name="alert" size={18} /> เจ้าของจะตรวจก่อนนำไปคำนวณบิล</div>}
@@ -134,7 +142,7 @@ export function BillUploadPage() {
         <BigButton
           label={isTenant ? "ส่งบิลให้เจ้าของตรวจ" : "บันทึกลงรอบบิล"}
           sub={isTenant ? "เจ้าของอนุมัติแล้วจึงคำนวณ" : "ระบบคิด หลัก − ย่อย ให้อัตโนมัติ"}
-          disabled={!!busy || bad || f.mainCur == null || f.billTotal == null || !/^\d{4}-(0[1-9]|1[0-2])$/.test(form.month) || Object.values(f).some((v) => typeof v === "number" && !Number.isFinite(v))}
+          disabled={!!busy || bad || (!!bill.duplicate && form.month === bill.month) || f.mainCur == null || f.billTotal == null || !/^\d{4}-(0[1-9]|1[0-2])$/.test(form.month) || Object.values(f).some((v) => typeof v === "number" && !Number.isFinite(v))}
           onClick={async () => {
             setBusy("กำลังบันทึก…");
             setError(null);
