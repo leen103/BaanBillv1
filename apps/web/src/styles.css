@@ -256,3 +256,19 @@ a { color: var(--secondary); }
   .grid-2 { grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); align-items: start; gap: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .spinner { animation-duration: 2s; } }
+
+/* ---------- เลือก "มิเตอร์ย่อย" หรือ "บิล" ---------- */
+.capture-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cs-card {
+  position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 22px;
+  background: var(--surface); border: 1.5px solid var(--line); color: var(--ink); text-decoration: none;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.cs-card:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgb(0 0 0 / .06); }
+.cs-card.on { background: var(--dark); border-color: var(--dark); color: #fff; box-shadow: 0 10px 24px rgb(0 0 0 / .18); }
+.cs-icon { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); margin-bottom: 6px; }
+.cs-card.on .cs-icon { background: var(--primary); color: #fff; }
+.cs-title { font-family: var(--font-display, inherit); font-weight: 700; font-size: 18px; line-height: 1.2; }
+.cs-sub { font-size: 13px; opacity: .85; }
+.cs-ex { font-size: 11px; opacity: .6; }
+.cs-check { position: absolute; top: 14px; right: 14px; width: 24px; height: 24px; border-radius: 12px; background: var(--primary); color: #fff; display: grid; place-items: center; }

@@ -13,7 +13,7 @@ export function Nav({ role }: { role: "owner" | "tenant" }) {
   const nav = useNavigate();
   const tabs = TABS.map((t) => (t.to === "/bills" && role === "tenant" ? { ...t, label: "บิลของฉัน" } : t));
   const cam = (
-    <button className="cam-btn" onClick={() => nav("/capture")} aria-label="ถ่ายมิเตอร์ย่อย">
+    <button className="cam-btn" onClick={() => nav("/capture")} aria-label="ถ่ายบิล / มิเตอร์">
       <Icon name="camera" size={22} />
     </button>
   );
@@ -37,7 +37,7 @@ export function Nav({ role }: { role: "owner" | "tenant" }) {
         <div style={{ height: 12 }} />
         {tabs.map(link)}
         {cam}
-        <span className="xs" style={{ fontWeight: 600 }}>ถ่ายมิเตอร์</span>
+        <span className="xs" style={{ fontWeight: 600 }}>บิล / มิเตอร์</span>
       </aside>
     </>
   );

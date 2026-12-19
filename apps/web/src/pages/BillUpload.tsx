@@ -4,6 +4,7 @@ import { baht, monthLabel, units, type Bill, type BillFields, type Utility } fro
 import { api, compressImage } from "../api";
 import { Icon } from "../components/Icon";
 import { BackButton, BigButton, ErrorBox, IconBox, Pill, useToast } from "../components/ui";
+import { CaptureSwitch } from "../components/CaptureSwitch";
 import { useSession } from "../session";
 
 const META: Record<Utility, { label: string; who: string; color: string; soft: string; icon: "zap" | "droplet"; unit: string }> = {
@@ -138,12 +139,16 @@ export function BillUploadPage() {
     <div className="page">
       <div className="row">
         <BackButton />
-        <span className="role-chip" style={{ background: "var(--surface-alt)" }}><Icon name="user" size={14} /> ใครอัปก็ได้</span>
+        <span className="role-chip" style={{ background: "var(--surface-alt)" }}><Icon name="user" size={14} /> ใครก็ถ่ายได้</span>
         <span className="grow" />
         {params.get("month") && <Pill tone="info">รอบบิล {monthLabel(params.get("month")!)}</Pill>}
       </div>
-      <h1 className="h1" style={{ fontSize: 30 }}>อัปโหลดรูปบิล</h1>
-      <p className="muted" style={{ margin: 0 }}>AI อ่านเลขมิเตอร์หลัก ยอดเงิน และวันครบกำหนดจากบิลให้ แล้วระบบคิด หลัก − ย่อย ให้เอง</p>
+      <CaptureSwitch mode="bill" />
+      <div className="card soft-primary row top small">
+        <Icon name="receipt" size={20} />
+        <span>ถ่ายบิลแล้ว AI จะอ่าน <b>เลขมิเตอร์หลัก</b>, <b>ยอดเงิน</b> และ <b>วันครบกำหนด</b> ให้ จากนั้นระบบคิด <b>หลัก − ย่อย</b> = ส่วนของลูกบ้าน</span>
+      </div>
+      <h2 className="h3">บิลอะไร?</h2>
       <div className="cols-2">
         {(["electric", "water"] as Utility[]).map((u) => {
           const x = META[u];

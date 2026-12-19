@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { CaptureSwitch } from "../components/CaptureSwitch";
 import { monthLabel, r3, thaiDate, units, type Reading, type Utility } from "@baanbill/core";
 import { api, compressImage, fileDate, todayISO } from "../api";
 import { Icon } from "../components/Icon";
@@ -80,30 +81,17 @@ export function CapturePage() {
     <div className="page">
       <div className="row">
         <BackButton />
-        <span className="role-chip" style={{ background: "var(--surface-alt)" }}><Icon name="user" size={14} /> ใครถ่ายก็ได้</span>
+        <span className="role-chip" style={{ background: "var(--surface-alt)" }}><Icon name="user" size={14} /> ใครก็ถ่ายได้</span>
         <span className="grow" />
         {round && <Pill tone="info">รอบบิล {monthLabel(round.month)}</Pill>}
       </div>
-      <h1 className="h1" style={{ fontSize: 30 }}>ถ่ายมิเตอร์ย่อย</h1>
+      <CaptureSwitch mode="meter" />
 
-      <div className="card dark stack">
-        <span className="small" style={{ opacity: 0.8 }}>คิดแบบนี้ทุกเดือน</span>
-        <div className="cols-3" style={{ alignItems: "stretch" }}>
-          {[
-            ["receipt", "มิเตอร์หลัก", "จากบิล", "var(--dark-2)", "#fff"],
-            ["camera", "มิเตอร์ย่อย", "ถ่ายเอง = เจ้าของ", "var(--tertiary)", "var(--ink)"],
-            ["home", "ลูกบ้าน", "หลัก − ย่อย", "var(--primary)", "#fff"],
-          ].map(([ic, l, s, bg, fg]) => (
-            <div key={l} style={{ background: bg, color: fg, borderRadius: 16, padding: "10px 8px", textAlign: "center" }} className="stack">
-              <span style={{ margin: "0 auto" }}><Icon name={ic as "home"} size={18} /></span>
-              <b className="small">{l}</b>
-              <span className="xs">{s}</span>
-            </div>
-          ))}
-        </div>
+      <div className="card soft-tertiary row top small">
+        <Icon name="camera" size={20} />
+        <span>เลขที่ <b>มิเตอร์ย่อย</b> = ส่วนของเจ้าของ · ลูกบ้านจ่าย <b>หลัก − ย่อย</b> (มิเตอร์หลักได้จากบิล)</span>
       </div>
-
-      <h2 className="h3">เลือกมิเตอร์ย่อยที่จะถ่าย</h2>
+      <h2 className="h3">มิเตอร์ย่อยตัวไหน?</h2>
       <div className="cols-2">
         {(["electric", "water"] as Utility[]).map((u) => {
           const m = META[u];
@@ -124,14 +112,6 @@ export function CapturePage() {
         })}
       </div>
 
-      <Link to="/bill-upload" className="card alt row" style={{ textDecoration: "none", color: "inherit" }}>
-        <Icon name="receipt" size={22} />
-        <div className="stack grow" style={{ gap: 2 }}>
-          <span className="small" style={{ fontWeight: 600 }}>มิเตอร์หลัก · ได้จากบิล → อัปโหลดรูปบิล</span>
-          <span className="xs muted">บิล PEA (อ่านราววันที่ 22) · บิล กปภ. (อ่านราววันที่ 1) · AI อ่านค่าให้</span>
-        </div>
-        <Icon name="chevronRight" />
-      </Link>
 
       {isTenant && (
         <div className="card soft-tertiary row top small">
