@@ -25,7 +25,7 @@ function Shell({ role, children }: { role: "owner" | "tenant"; children: ReactNo
 
 function Gate() {
   const { me, loading } = useSession();
-  if (loading) return <Loading />;
+  if (loading) return <Loading full />;
   if (!me)
     return (
       <Routes>

@@ -28,7 +28,10 @@ export function Nav({ role }: { role: "owner" | "tenant" }) {
       <nav className={`bottom-nav ${role}`} aria-label="เมนูหลัก">
         {link(tabs[0])}
         {link(tabs[1])}
-        {cam}
+        <button className="cam-tab" onClick={() => nav("/capture")} aria-label="ถ่ายบิล / มิเตอร์">
+          <span className="cam-btn"><Icon name="camera" size={22} /></span>
+          <span className="cam-label">บิล/มิเตอร์</span>
+        </button>
         {link(tabs[2])}
         {link(tabs[3])}
       </nav>

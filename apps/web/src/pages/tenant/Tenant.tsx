@@ -144,7 +144,7 @@ export function TenantBills() {
           <BillPhotoButton billId={m.bills?.water} label="รูปบิลค่าน้ำ" />
         </div>
       )}
-      <Link className="btn block" to="/bill-upload"><Icon name="camera" size={16} /> ส่งรูปบิลให้เจ้าของ</Link>
+      <Link className="btn block" to="/bill-upload"><Icon name="camera" size={16} /> ส่งรูปบิลค่าน้ำค่าไฟ</Link>
       <button className="btn dark block" onClick={async () => (await copyText(baht(m.total).replace(/,/g, ""))) && toast(`คัดลอก ${baht(m.total)} แล้ว`)}>
         <Icon name="copy" size={18} /> คัดลอกยอด
       </button>

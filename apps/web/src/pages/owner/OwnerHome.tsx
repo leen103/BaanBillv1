@@ -14,11 +14,6 @@ export function latestMonth(months: OwnerMonth[]): OwnerMonth | null {
   return ready[ready.length - 1] ?? months[months.length - 1] ?? null;
 }
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น";
-}
-
 /** หน้า 1 · หน้าหลักเจ้าของ (มือถือ) + iPad 2 คอลัมน์ */
 export function OwnerHome() {
   const { me } = useSession();
@@ -44,7 +39,7 @@ export function OwnerHome() {
     <div className="page wide">
       <div className="row">
         <div className="grow">
-          <div className="muted small">{greeting()} · {me?.email}</div>
+          <div className="muted small">{me?.email}</div>
           <h1 className="h1" style={{ fontSize: 28 }}>รอบบิล {monthLabel(m.month, true)}</h1>
         </div>
         <RoleChip role="owner" />

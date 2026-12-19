@@ -87,9 +87,9 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
   );
 }
 
-export function Loading({ text = "กำลังโหลด…" }: { text?: string }) {
+export function Loading({ text = "กำลังโหลด…", full = false }: { text?: string; full?: boolean }) {
   return (
-    <div className="row" style={{ justifyContent: "center", padding: 40 }}>
+    <div className={`loading ${full ? "full" : ""}`} role="status">
       <div className="spinner" />
       <span className="muted">{text}</span>
     </div>
