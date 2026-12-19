@@ -87,9 +87,9 @@ export function HistoryTable({ rows, title, csvName }: { rows: HistoryRow[]; tit
               return (
                 <tr key={r.month}>
                   <td><Link to={`/bills?month=${r.month}`}>{monthLabel(r.month)}</Link>{r.paid && <span className="paid-dot" title="จ่ายแล้ว" />}</td>
-                  <td className="num">{units(r.eUnits)}{r.eTag ? <span className="utag">{r.eTag}</span> : <Delta cur={r.eUnits} prev={prev?.eUnits ?? null} />}</td>
+                  <td className="num">{units(r.eUnits)}<Delta cur={r.eUnits} prev={prev?.eUnits ?? null} />{r.eTag && <span className="utag">{r.eTag}</span>}</td>
                   <td className="num">{baht(r.eBaht)}</td>
-                  <td className="num">{units(r.wUnits)}{r.wTag && <span className="utag">{r.wTag}</span>}</td>
+                  <td className="num">{units(r.wUnits)}<Delta cur={r.wUnits} prev={prev?.wUnits ?? null} />{r.wTag && <span className="utag">{r.wTag}</span>}</td>
                   <td className="num">{baht(r.wBaht)}</td>
                   <td className="num strong">{baht(total(r))}<Delta cur={total(r)} prev={prev ? total(prev) : null} /></td>
                 </tr>
@@ -118,7 +118,7 @@ export function HistoryTable({ rows, title, csvName }: { rows: HistoryRow[]; tit
           )}
         </table>
       </div>
-      <span className="xs muted">▲▼ = เทียบกับเดือนก่อนหน้า · กดชื่อเดือนเพื่อดูบิล · บนมือถือเลื่อนตารางไปทางขวาได้</span>
+      <span className="xs muted">▲▼ = เทียบกับเดือนก่อนหน้า (ไม่แสดงถ้าเดือนก่อนเป็น 0 หรือต่างกันเกิน 3 เท่า) · กดชื่อเดือนเพื่อดูบิล · บนมือถือเลื่อนตารางไปทางขวาได้</span>
     </div>
   );
 }
