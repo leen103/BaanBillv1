@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { baht, monthLabel, ownerMessage, r2, tenantMessage, thaiDate, type OwnerMonth } from "@baanbill/core";
 import { api, copyText, todayISO } from "../../api";
@@ -173,7 +173,11 @@ function CopySheet({ open, onClose, m, initial }: { open: boolean; onClose: () =
   const e = okSplit(m.electric.split);
   const w = okSplit(m.water.split);
   const opts = { month: m.month, electric: e, water: w, details, link: link ? `${location.origin}/` : null, dueDate: m.electric.period?.dueDate ?? null };
-  const text = kind === "tenant" ? tenantMessage(opts) : kind === "owner" ? ownerMessage(opts) : baht(m.tenantTotal).replace(/,/g, "");
+  const generated = kind === "tenant" ? tenantMessage(opts) : kind === "owner" ? ownerMessage(opts) : baht(m.tenantTotal).replace(/,/g, "");
+  // แก้ข้อความเองได้ · เปลี่ยนตัวเลือก = สร้างข้อความใหม่
+  const [text, setText] = useState(generated);
+  useEffect(() => setText(generated), [generated]);
+  const edited = text !== generated;
   return (
     <Sheet open={open} onClose={onClose} label="คัดลอกข้อความ">
       <div className="row">
@@ -185,7 +189,12 @@ function CopySheet({ open, onClose, m, initial }: { open: boolean; onClose: () =
           <button key={k} className={`chip ${kind === k ? "on" : ""}`} onClick={() => setKind(k)}>{l}</button>
         ))}
       </div>
-      <div className="preview-box">{text}</div>
+      <textarea className="preview-box" aria-label="ข้อความที่จะคัดลอก (แก้ได้)" value={text} onChange={(ev) => setText(ev.target.value)}
+        rows={Math.min(14, text.split("\n").length + 2)} style={{ width: "100%", resize: "vertical", font: "inherit", border: "1.5px dashed var(--line)" }} />
+      <div className="row xs muted">
+        <Icon name="pencil" size={14} /> <span className="grow">แตะที่ข้อความเพื่อแก้หรือพิมพ์เพิ่มได้</span>
+        {edited && <button className="btn ghost" style={{ minHeight: 32, padding: "0 12px" }} onClick={() => setText(generated)}>คืนค่าเดิม</button>}
+      </div>
       {kind === "tenant" && (
         <>
           <div className="row"><span className="grow">แนบวิธีคิดทุกบรรทัด</span><Toggle on={details} onChange={setDetails} label="แนบวิธีคิด" /></div>

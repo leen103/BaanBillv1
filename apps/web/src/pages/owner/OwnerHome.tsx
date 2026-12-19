@@ -96,8 +96,8 @@ export function OwnerHome() {
             <div className="tile tertiary">
               <span className="no">3</span>
               <span className="small">หน่วยที่ใช้</span>
-              <span className="num h3">ไฟ {units(e?.totalUnits ?? null)}</span>
-              <span className="xs">น้ำ {units(w?.totalUnits ?? null)} ลบ.ม.</span>
+              <span className="unit-line e" aria-label={`ไฟ ${units(e?.totalUnits ?? null)} หน่วย`}><Icon name="zap" size={16} /><b className="num">{units(e?.totalUnits ?? null)}</b><small>หน่วย</small></span>
+              <span className="unit-line w" aria-label={`น้ำ ${units(w?.totalUnits ?? null)} ลบ.ม.`}><Icon name="droplet" size={16} /><b className="num">{units(w?.totalUnits ?? null)}</b><small>ลบ.ม.</small></span>
             </div>
           </div>
           {!e && m.electric.split && !m.electric.split.ok && <Pill tone="warn">ค่าไฟ: {m.electric.split.reason}</Pill>}

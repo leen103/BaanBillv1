@@ -61,8 +61,14 @@ export function tenantMessage(o: MessageOptions): string {
   if (o.water) {
     const t = o.water.tenant;
     total += t.total;
-    lines.push(`ค่าน้ำ ${t.units == null ? "(หารครึ่ง)" : units(t.units) + " ลบ.ม."}  ${baht(t.total)} บาท`);
-    if (o.details) lines.push(`   (ค่าน้ำ ${baht(t.base)} + บริการ ${baht(t.service)} + VAT ${baht(t.vat)})`);
+    if (t.special) {
+      // กรณีพิเศษ (เช่น เจ้าของจ่ายยอดตายตัว) → อธิบายตามที่ตกลง ไม่ใช่สูตรปกติ
+      lines.push(`ค่าน้ำ (กรณีพิเศษ)  ${baht(t.total)} บาท`);
+      if (o.details) lines.push(`   (${t.special.lines.map(([l, v]) => `${l.replace(/^หัก /, "")} ${baht(Math.abs(v))}`).join(" − ")})`);
+    } else {
+      lines.push(`ค่าน้ำ ${t.units == null ? "(หารครึ่ง)" : units(t.units) + " ลบ.ม."}  ${baht(t.total)} บาท`);
+      if (o.details) lines.push(`   (ค่าน้ำ ${baht(t.base)} + บริการ ${baht(t.service)} + VAT ${baht(t.vat)})`);
+    }
   }
   lines.push(`รวมโอน ${baht(Math.round(total * 100) / 100)} บาท${o.dueDate ? " ภายใน " + thaiDate(o.dueDate) : ""}`);
   if (o.link) lines.push(`รายละเอียด: ${o.link}`);

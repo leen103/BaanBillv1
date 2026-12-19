@@ -38,9 +38,12 @@ export function Nav({ role }: { role: "owner" | "tenant" }) {
       <aside className={`side-rail ${role}`} aria-label="เมนูหลัก">
         <Logo size={52} />
         <div style={{ height: 12 }} />
-        {tabs.map(link)}
         {cam}
-        <span className="xs" style={{ fontWeight: 600 }}>บิล / มิเตอร์</span>
+        <span className="xs" style={{ fontWeight: 600, marginBottom: 12 }}>บิล / มิเตอร์</span>
+        {link(tabs[0])}
+        {link(tabs[1])}
+        {link(tabs[2])}
+        <div className="rail-bottom">{link(tabs[3])}</div>
       </aside>
     </>
   );
