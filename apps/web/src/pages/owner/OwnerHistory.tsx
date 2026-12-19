@@ -58,11 +58,16 @@ export function OwnerHistory() {
         rows={list.map((m): HistoryRow => {
           const e = okSplit(m.electric.split);
           const w = okSplit(m.water.split);
-          const pick = (s: typeof e, fallback: number | null | undefined) =>
-            who === "house" ? { u: s?.totalUnits ?? null, b: s?.total ?? fallback ?? null } : { u: s?.[who].units ?? null, b: s?.[who].total ?? null };
+          const pick = (s: typeof e, fallback: number | null | undefined) => {
+            if (who === "house") return { u: s?.totalUnits ?? null, b: s?.total ?? fallback ?? null, tag: undefined };
+            const p = s?.[who];
+            if (!s || !p) return { u: null, b: null, tag: undefined };
+            const tag = p.special ? "ยอดตกลง" : p.units == null ? "หารครึ่ง" : undefined;
+            return { u: p.units ?? (s.totalUnits / 2), b: p.total, tag };
+          };
           const pe = pick(e, m.electric.period?.billTotal);
           const pw = pick(w, m.water.period?.billTotal);
-          return { month: m.month, eUnits: pe.u, eBaht: pe.b, wUnits: pw.u, wBaht: pw.b, wNote: w && who !== "house" && w[who].units == null ? "หารครึ่ง" : undefined, paid: who !== "owner" ? m.payment?.status === "paid" : null };
+          return { month: m.month, eUnits: pe.u, eBaht: pe.b, eTag: pe.tag, wUnits: pw.u, wBaht: pw.b, wTag: pw.tag, paid: who !== "owner" ? m.payment?.status === "paid" : null };
         })}
       />
       <h2 className="h3">รายการ</h2>

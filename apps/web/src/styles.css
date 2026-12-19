@@ -292,3 +292,4 @@ a { color: var(--secondary); }
 .delta.down { color: var(--success); }
 .delta.same { color: var(--muted); }
 .paid-dot { display: inline-block; width: 7px; height: 7px; border-radius: 4px; background: var(--success); margin-left: 6px; vertical-align: middle; }
+.utag { display: block; width: fit-content; margin: 2px 0 0 auto; font-size: 10px; font-weight: 600; line-height: 1.4; padding: 1px 6px; border-radius: 6px; background: var(--tertiary-soft); color: #854d0e; }

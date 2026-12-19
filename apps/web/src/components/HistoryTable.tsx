@@ -9,8 +9,9 @@ export interface HistoryRow {
   eBaht: number | null;
   wUnits: number | null;
   wBaht: number | null;
-  /** ข้อความแทนหน่วยน้ำ เช่น "หารครึ่ง" */
-  wNote?: string;
+  /** ป้ายเล็กใต้ตัวเลขหน่วย เช่น "หารครึ่ง" */
+  eTag?: string;
+  wTag?: string;
   paid?: boolean | null;
 }
 
@@ -45,7 +46,7 @@ export function HistoryTable({ rows, title, csvName }: { rows: HistoryRow[]; tit
 
   const downloadCsv = () => {
     const head = ["เดือน", "ไฟ (หน่วย)", "ค่าไฟ (บาท)", "น้ำ (ลบ.ม.)", "ค่าน้ำ (บาท)", "รวม (บาท)"];
-    const lines = shown.map((r) => [monthLabel(r.month, true), r.eUnits ?? "", r.eBaht ?? "", r.wUnits ?? r.wNote ?? "", r.wBaht ?? "", total(r) ?? ""]);
+    const lines = shown.map((r) => [monthLabel(r.month, true), r.eUnits == null ? "" : r.eTag ? `${r.eUnits} (${r.eTag})` : r.eUnits, r.eBaht ?? "", r.wUnits == null ? "" : r.wTag ? `${r.wUnits} (${r.wTag})` : r.wUnits, r.wBaht ?? "", total(r) ?? ""]);
     lines.push(["รวม", sums.eUnits ?? "", sums.eBaht == null ? "" : r2(sums.eBaht), sums.wUnits == null ? "" : r3(sums.wUnits), sums.wBaht == null ? "" : r2(sums.wBaht), sums.total == null ? "" : r2(sums.total)]);
     const csv = "\uFEFF" + [head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
@@ -86,9 +87,9 @@ export function HistoryTable({ rows, title, csvName }: { rows: HistoryRow[]; tit
               return (
                 <tr key={r.month}>
                   <td><Link to={`/bills?month=${r.month}`}>{monthLabel(r.month)}</Link>{r.paid && <span className="paid-dot" title="จ่ายแล้ว" />}</td>
-                  <td className="num">{units(r.eUnits)}<Delta cur={r.eUnits} prev={prev?.eUnits ?? null} /></td>
+                  <td className="num">{units(r.eUnits)}{r.eTag ? <span className="utag">{r.eTag}</span> : <Delta cur={r.eUnits} prev={prev?.eUnits ?? null} />}</td>
                   <td className="num">{baht(r.eBaht)}</td>
-                  <td className="num">{r.wUnits != null ? units(r.wUnits) : <span className="muted">{r.wNote ?? "–"}</span>}</td>
+                  <td className="num">{units(r.wUnits)}{r.wTag && <span className="utag">{r.wTag}</span>}</td>
                   <td className="num">{baht(r.wBaht)}</td>
                   <td className="num strong">{baht(total(r))}<Delta cur={total(r)} prev={prev ? total(prev) : null} /></td>
                 </tr>

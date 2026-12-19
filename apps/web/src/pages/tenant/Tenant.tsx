@@ -191,11 +191,12 @@ export function TenantHistory() {
         csvName="ค่าน้ำค่าไฟ-ของฉัน"
         rows={list.map((m) => ({
           month: m.month,
-          eUnits: m.electric.share?.units ?? null,
+          eUnits: m.electric.share ? m.electric.share.units ?? (m.electric.mainUnits != null ? m.electric.mainUnits / 2 : null) : null,
           eBaht: m.electric.share?.total ?? null,
-          wUnits: m.water.share?.units ?? null,
+          eTag: m.electric.share?.special ? "ยอดตกลง" : m.electric.share && m.electric.share.units == null ? "หารครึ่ง" : undefined,
+          wUnits: m.water.share ? m.water.share.units ?? (m.water.mainUnits != null ? m.water.mainUnits / 2 : null) : null,
           wBaht: m.water.share?.total ?? null,
-          wNote: m.water.share && m.water.share.units == null ? "หารครึ่ง" : undefined,
+          wTag: m.water.share?.special ? "ยอดตกลง" : m.water.share && m.water.share.units == null ? "หารครึ่ง" : undefined,
           paid: m.payment?.status === "paid",
         }))}
       />
