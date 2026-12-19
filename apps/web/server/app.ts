@@ -1,7 +1,7 @@
 import { Hono, type Context, type Next } from "hono";
 import type { Me, Utility } from "@baanbill/core";
 import { authenticate, DEV_ACCOUNTS, devAuth, ownerEmails, type SessionUser } from "./auth";
-import { readBill, readMeter } from "./ai";
+import { readBill, readMeter, type AiBill } from "./ai";
 import { ConfigError, getDb, type Db, type Row } from "./db";
 import { applyBill, applySubReading, ensurePeriod, getTariffs, nextMonthKey, openRound, ownerMonths, tenantMonths, toBill, toPeriod, toReading } from "./data";
 
@@ -175,7 +175,7 @@ app.post("/readings", async (c) => {
   const m = String(form.get("month") ?? "");
   const month = isMonth(m) ? m : round.month;
   const photo = form.get("photo") as unknown as File | string | null;
-  if (u.role === "tenant" && !(photo instanceof File)) return bad(c, "ลูกบ้านต้องแนบรูปมิเตอร์");
+  // ไม่มีรูปก็ได้ (กรอกเลขเอง) — ถ้าเป็นลูกบ้าน เจ้าของยังต้องตรวจก่อนเหมือนเดิม
   let photoId: string | null = null;
   let ai: { value: number | null; confidence: "high" | "medium" | "low" | null; note: string | null } = { value: null, confidence: null, note: null };
   if (photo instanceof File) {
@@ -287,12 +287,16 @@ app.post("/bills", async (c) => {
   const utility = String(form.get("utility") ?? "");
   if (!isUtility(utility)) return bad(c, "utility ไม่ถูกต้อง");
   const photo = form.get("photo") as unknown as File | string | null;
-  if (!(photo instanceof File)) return bad(c, "ต้องแนบรูปบิล");
-  if (photo.size > MAX_PHOTO_BYTES) return bad(c, "รูปใหญ่เกิน 4 MB");
-  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(photo.type)) return bad(c, "รองรับเฉพาะรูป JPG PNG WEBP HEIC");
-  const bytes = new Uint8Array(await photo.arrayBuffer());
-  const [p] = await db.q<{ id: string }>("insert into photos (mime, data) values ($1, $2) returning id", [photo.type, Buffer.from(bytes)]);
-  const ai = await readBill(bytes, photo.type, utility);
+  let photoId: string | null = null;
+  let ai: AiBill = { month: null, mainPrev: null, mainCur: null, mainReadDate: null, ft: null, billTotal: null, dueDate: null, confidence: null, note: null };
+  if (photo instanceof File) {
+    if (photo.size > MAX_PHOTO_BYTES) return bad(c, "รูปใหญ่เกิน 4 MB");
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(photo.type)) return bad(c, "รองรับเฉพาะรูป JPG PNG WEBP HEIC");
+    const bytes = new Uint8Array(await photo.arrayBuffer());
+    const [p] = await db.q<{ id: string }>("insert into photos (mime, data) values ($1, $2) returning id", [photo.type, Buffer.from(bytes)]);
+    photoId = p.id;
+    ai = await readBill(bytes, photo.type, utility);
+  }
   const m = String(form.get("month") ?? "");
   const month = isMonth(m) ? m : ai.month && isMonth(ai.month) ? ai.month : await defaultBillMonth(db, utility);
   // บิลไม่ชัด / ไม่มี AI: เลขครั้งก่อนใช้เลขครั้งนี้ของรอบก่อนหน้า
@@ -303,7 +307,7 @@ app.post("/bills", async (c) => {
   const [row] = await db.q<{ id: string }>(
     `insert into bills (utility, month, photo_id, main_prev, main_cur, main_read_date, ft, bill_total, due_date, ai, taken_by, status)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'draft') returning id`,
-    [utility, month, p.id, ai.mainPrev, ai.mainCur, ai.mainReadDate, ai.ft, ai.billTotal, ai.dueDate, JSON.stringify(ai), u.id],
+    [utility, month, photoId, ai.mainPrev, ai.mainCur, ai.mainReadDate, ai.ft, ai.billTotal, ai.dueDate, photoId ? JSON.stringify(ai) : null, u.id],
   );
   const [full] = await db.q(`${BILL_SELECT} where b.id = $1`, [row.id]);
   return c.json(toBill(full));

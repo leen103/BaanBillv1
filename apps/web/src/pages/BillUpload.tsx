@@ -63,6 +63,24 @@ export function BillUploadPage() {
     }
   };
 
+  const manual = async () => {
+    setError(null);
+    setBusy("กำลังเปิดหน้ากรอกบิล…");
+    try {
+      const fd = new FormData();
+      fd.set("utility", utility);
+      if (params.get("month")) fd.set("month", params.get("month")!);
+      const b = await api.uploadBill(fd);
+      setBill(b);
+      setForm(toForm(b));
+      setPreview(null);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (bill && form) {
     const f = formToFields(form);
     const used = f.mainPrev != null && f.mainCur != null ? f.mainCur - f.mainPrev : null;
@@ -82,13 +100,13 @@ export function BillUploadPage() {
           <span className="muted grow">ถ่ายใหม่</span>
           <Pill tone="info">ขั้น 2/2</Pill>
         </div>
-        <h1 className="h1" style={{ fontSize: 30 }}>อ่านบิลได้แบบนี้<br />ถูกไหม?</h1>
+        <h1 className="h1" style={{ fontSize: 30 }}>{preview ? <>อ่านบิลได้แบบนี้<br />ถูกไหม?</> : <>กรอก{m.label}<br />เอง</>}</h1>
         <div className="card alt row top">
           {preview ? <a href={preview} target="_blank" rel="noreferrer"><img src={preview} alt="รูปบิล" className="photo-thumb" style={{ width: 96, height: 128, objectFit: "cover" }} /></a> : <span className="photo-thumb"><Icon name="receipt" /></span>}
           <div className="stack grow" style={{ gap: 4 }}>
             <span className="xs" style={{ color: m.color, fontWeight: 600 }}>{m.label} {m.who}</span>
             <span className="h3">รอบบิล {monthLabel(form.month, true)}</span>
-            <span className="xs muted">{bill.ai?.note ?? (bill.ai?.confidence ? `AI ความมั่นใจ: ${bill.ai.confidence}` : "")}</span>
+            <span className="xs muted">{!preview ? "กรอกเอง · ไม่มีรูป — ดูตัวเลขจากบิลกระดาษหรือแอป" : bill.ai?.note ?? (bill.ai?.confidence ? `AI ความมั่นใจ: ${bill.ai.confidence}` : "")}</span>
           </div>
         </div>
         {bill.ai?.confidence === "low" && <div className="card soft-tertiary row top small"><Icon name="alert" size={18} /> AI ไม่ค่อยมั่นใจ ตรวจตัวเลขกับรูปบิลอีกครั้ง</div>}
@@ -97,7 +115,7 @@ export function BillUploadPage() {
           <div className="h3">มิเตอร์หลัก</div>
           <div className="cols-2">
             {field("mainPrev", "เลขครั้งก่อน")}
-            {field("mainCur", "เลขครั้งนี้", { hint: used != null ? `ใช้ไป ${units(used)} ${m.unit}` : undefined })}
+            {field("mainCur", "เลขครั้งนี้ (บนบิล)", { hint: used != null ? `ใช้ไป ${units(used)} ${m.unit}` : undefined })}
           </div>
           {field("mainReadDate", "วันที่อ่านมิเตอร์", { type: "date" })}
         </div>
@@ -109,13 +127,14 @@ export function BillUploadPage() {
             {field("dueDate", "กำหนดชำระ", { type: "date" })}
           </div>
         </div>
+        {(f.mainCur == null || f.billTotal == null) && <div className="xs muted">ต้องกรอกอย่างน้อย <b>เลขครั้งนี้</b> และ <b>รวมเงินที่ต้องชำระ</b></div>}
         {bad && <div className="card soft-tertiary row top small"><Icon name="alert" size={18} /> เลขครั้งนี้น้อยกว่าครั้งก่อน ตรวจอีกครั้ง</div>}
         {isTenant && <div className="card soft-tertiary row top small"><Icon name="alert" size={18} /> เจ้าของจะตรวจก่อนนำไปคำนวณบิล</div>}
         <ErrorBox error={error} />
         <BigButton
           label={isTenant ? "ส่งบิลให้เจ้าของตรวจ" : "บันทึกลงรอบบิล"}
           sub={isTenant ? "เจ้าของอนุมัติแล้วจึงคำนวณ" : "ระบบคิด หลัก − ย่อย ให้อัตโนมัติ"}
-          disabled={!!busy || bad || !/^\d{4}-(0[1-9]|1[0-2])$/.test(form.month) || Object.values(f).some((v) => typeof v === "number" && !Number.isFinite(v))}
+          disabled={!!busy || bad || f.mainCur == null || f.billTotal == null || !/^\d{4}-(0[1-9]|1[0-2])$/.test(form.month) || Object.values(f).some((v) => typeof v === "number" && !Number.isFinite(v))}
           onClick={async () => {
             setBusy("กำลังบันทึก…");
             setError(null);
@@ -130,7 +149,7 @@ export function BillUploadPage() {
             }
           }}
         />
-        <BigButton label="ถ่ายใหม่" tone="light" icon="camera" onClick={() => { setBill(null); setForm(null); }} />
+        <BigButton label={preview ? "ถ่ายใหม่" : "ยกเลิก"} tone="light" icon={preview ? "camera" : "x"} onClick={() => { setBill(null); setForm(null); }} />
       </div>
     );
   }
@@ -174,6 +193,7 @@ export function BillUploadPage() {
         <>
           <BigButton label={`ถ่าย${META[utility].label}`} sub="วางบิลบนพื้นเรียบ ถ่ายให้เห็นทั้งใบ ไม่เบลอ" icon="camera" onClick={() => camRef.current?.click()} />
           <BigButton label="อัปโหลดรูปจากเครื่อง" sub="รูปบิล หรือภาพหน้าจอจากแอป PEA / กปภ." tone="light" icon="image" onClick={() => upRef.current?.click()} />
+          <BigButton label="กรอกบิลเอง (ไม่มีรูป)" sub="พิมพ์เลขมิเตอร์หลักบนบิล + ยอดเงินเอง" tone="light" icon="pencil" onClick={manual} />
         </>
       )}
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => upload(e.target.files)} />

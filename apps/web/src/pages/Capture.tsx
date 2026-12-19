@@ -56,6 +56,24 @@ export function CapturePage() {
     setDrafts(out);
   };
 
+  /** ไม่มีรูป / AI มีปัญหา → สร้างรายการเปล่าแล้วไปหน้ากรอกเลขเอง */
+  const manual = async () => {
+    setError(null);
+    setBusy("กำลังเปิดหน้ากรอกเลข…");
+    try {
+      const form = new FormData();
+      form.set("utility", utility);
+      form.set("month", rounds.data?.[utility].month ?? "");
+      form.set("readDate", todayISO());
+      const reading = await api.uploadReading(form);
+      setDrafts([{ reading, previewUrl: null, value: "", readDate: reading.readDate ?? todayISO() }]);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (rounds.loading) return <Loading />;
   const round = rounds.data?.[utility];
 
@@ -126,6 +144,7 @@ export function CapturePage() {
         <>
           <BigButton label={`ถ่าย${META[utility].label}`} sub="ถ่ายตรง ๆ ให้เห็นเลขทั้งแถว รวมลูกล้อสีแดง" icon="camera" onClick={() => camRef.current?.click()} />
           <BigButton label="อัปโหลดรูปจากเครื่อง" sub="เลือกได้หลายรูป · JPG PNG HEIC" tone="light" icon="image" onClick={() => upRef.current?.click()} />
+          <BigButton label="กรอกเลขเอง (ไม่มีรูป)" sub={`พิมพ์เลขบน${META[utility].label}เอง · ใช้เมื่อถ่ายไม่ได้หรือ AI มีปัญหา`} tone="light" icon="pencil" onClick={manual} />
         </>
       )}
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => upload(e.target.files)} />
@@ -147,24 +166,24 @@ function ConfirmReading(props: { draft: Draft; prev: number | null; isTenant: bo
     <div className="page">
       <div className="row">
         <button className="icon-btn" onClick={props.onRetake} aria-label="ถ่ายใหม่"><Icon name="chevronLeft" /></button>
-        <span className="muted grow">ถ่ายใหม่</span>
+        <span className="muted grow">{draft.previewUrl ? "ถ่ายใหม่" : "กลับ"}</span>
         <Pill tone="info">ขั้น 2/2</Pill>
       </div>
-      <h1 className="h1" style={{ fontSize: 30 }}>อ่านได้แบบนี้<br />ถูกไหม?</h1>
+      <h1 className="h1" style={{ fontSize: 30 }}>{draft.previewUrl ? <>อ่านได้แบบนี้<br />ถูกไหม?</> : <>กรอกเลข<br />{m.label}</>}</h1>
       <div className="card alt row">
         {draft.previewUrl ? <img src={draft.previewUrl} alt="รูปมิเตอร์" className="photo-thumb" /> : <span className="photo-thumb"><Icon name="image" /></span>}
         <div className="stack grow" style={{ gap: 6 }}>
           <span className="xs" style={{ color: m.color, fontWeight: 600 }}>{m.label} · {thaiDate(draft.readDate)}</span>
           <Odometer value={value} decimals={m.decimals} small />
-          <span className="xs muted">{draft.reading.aiNote ?? (draft.reading.aiValue != null ? `AI ความมั่นใจ: ${draft.reading.aiConfidence ?? "–"}` : "")}</span>
+          <span className="xs muted">{!draft.previewUrl ? "กรอกเอง · ไม่มีรูป" : draft.reading.aiNote ?? (draft.reading.aiValue != null ? `AI ความมั่นใจ: ${draft.reading.aiConfidence ?? "–"}` : "")}</span>
         </div>
       </div>
       <div className="field">
-        <label htmlFor="value">เลขมิเตอร์ ({m.unit}) — แก้ได้ถ้า AI อ่านผิด</label>
-        <input id="value" className="input" inputMode="decimal" value={draft.value} onChange={(e) => props.onChange({ ...draft, value: e.target.value })} />
+        <label htmlFor="value">เลข{m.label} ({m.unit}){draft.previewUrl ? " — แก้ได้ถ้า AI อ่านผิด" : ""}</label>
+        <input id="value" className="input" autoFocus={!draft.previewUrl} placeholder={m.decimals === 1 ? "เช่น 3988.4" : "เช่น 106.326"} inputMode="decimal" value={draft.value} onChange={(e) => props.onChange({ ...draft, value: e.target.value })} />
       </div>
       <div className="field">
-        <label htmlFor="readDate">วันที่ถ่าย</label>
+        <label htmlFor="readDate">{draft.previewUrl ? "วันที่ถ่าย" : "วันที่จดเลข"}</label>
         <input id="readDate" className="input" type="date" value={draft.readDate} onChange={(e) => props.onChange({ ...draft, readDate: e.target.value })} />
       </div>
       <div className="card dark stack">
@@ -203,7 +222,7 @@ function ConfirmReading(props: { draft: Draft; prev: number | null; isTenant: bo
           }
         }}
       />
-      <BigButton label="ถ่ายใหม่" tone="light" icon="camera" onClick={props.onRetake} />
+      <BigButton label={draft.previewUrl ? "ถ่ายใหม่" : "ยกเลิก"} tone="light" icon={draft.previewUrl ? "camera" : "x"} onClick={props.onRetake} />
     </div>
   );
 }
