@@ -59,10 +59,11 @@ export function OwnerHistory() {
           const e = okSplit(m.electric.split);
           const w = okSplit(m.water.split);
           const pick = (s: typeof e, fallback: number | null | undefined) => {
-            if (who === "house") return { u: s?.totalUnits ?? null, b: s?.total ?? fallback ?? null, tag: undefined };
+            // ป้ายบอกวิธีแบ่งของเดือนนั้น (ขึ้นทุกมุมมอง)
+            const tag = !s ? undefined : s.owner.special ? "ยอดตกลง" : s.owner.units == null ? "หารครึ่ง" : undefined;
+            if (who === "house") return { u: s?.totalUnits ?? null, b: s?.total ?? fallback ?? null, tag };
             const p = s?.[who];
             if (!s || !p) return { u: null, b: null, tag: undefined };
-            const tag = p.special ? "ยอดตกลง" : p.units == null ? "หารครึ่ง" : undefined;
             return { u: p.units ?? (s.totalUnits / 2), b: p.total, tag };
           };
           const pe = pick(e, m.electric.period?.billTotal);
