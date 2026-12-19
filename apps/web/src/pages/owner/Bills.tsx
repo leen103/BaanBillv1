@@ -65,6 +65,7 @@ export function OwnerBills() {
   const tab = (params.get("tab") as "tenant" | "owner") || "tenant";
   const [copyOpen, setCopyOpen] = useState(params.get("share") === "1");
   const [payOpen, setPayOpen] = useState(false);
+  const [undoOpen, setUndoOpen] = useState(false);
 
   if (months.loading) return <Loading />;
   if (months.error) return <ErrorBox error={months.error} />;
@@ -126,16 +127,6 @@ export function OwnerBills() {
       {isT && m.payment && m.payment.status !== "paid" && (
         <BigButton label="ยืนยันว่าได้รับเงินแล้ว" sub="เช็คยอดใน LINE / แอปธนาคารก่อนกด" tone="success" icon="check" onClick={() => setPayOpen(true)} />
       )}
-      {isT && m.payment && m.payment.status !== "unpaid" && (
-        <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-          <span className="xs muted" style={{ width: "100%" }}>กดยืนยันผิด? ยกเลิกแล้วยืนยันใหม่ได้</span>
-          {(["electric", "water"] as const).filter((u) => m.payment!.parts[u] && m.payment!.parts[u]!.status !== "unpaid").map((u) => (
-            <button key={u} className="btn ghost" onClick={async () => { if (!window.confirm(`ยกเลิกการยืนยันรับเงิน${u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"} เดือนนี้?`)) return; await api.undoPayment(m.month, u); months.reload(); toast(`ยกเลิกการยืนยัน${u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"}แล้ว`); }}>
-              ยกเลิกยืนยัน{u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"}
-            </button>
-          ))}
-        </div>
-      )}
       {(m.bills?.electric || m.bills?.water) && (
         <div className="cols-2">
           <BillPhotoButton billId={m.bills?.electric} label="รูปบิลค่าไฟ" />
@@ -147,7 +138,15 @@ export function OwnerBills() {
         <Link className="btn" to={`/bill/electric/${m.month}`}><Icon name="pencil" size={16} /> แก้บิลค่าไฟ</Link>
         <Link className="btn" to={`/bill/water/${m.month}`}><Icon name="pencil" size={16} /> แก้บิลค่าน้ำ</Link>
       </div>
+      {isT && m.payment && m.payment.status !== "unpaid" && (
+        <div className="stack" style={{ alignItems: "center", gap: 6, marginTop: 8 }}>
+          <span className="xs muted">กดยืนยันรับเงินผิด? ยกเลิกแล้วยืนยันใหม่ได้</span>
+          <button className="btn danger" onClick={() => setUndoOpen(true)}><Icon name="x" size={16} /> ยกเลิกการยืนยันรับเงิน</button>
+        </div>
+      )}
 
+      <UndoSheet key={`undo-${m.month}-${undoOpen}`} open={undoOpen} onClose={() => setUndoOpen(false)} m={m}
+        onDone={(n) => { setUndoOpen(false); months.reload(); toast(`ยกเลิกการยืนยัน${n}แล้ว`); }} />
       <CopySheet open={copyOpen} onClose={() => setCopyOpen(false)} m={m} initial={tab} />
       <PaymentSheet key={`${m.month}-${payOpen}`} open={payOpen} onClose={() => setPayOpen(false)} m={m} onDone={() => { setPayOpen(false); months.reload(); toast("ยืนยันรับเงินแล้ว · ประวัติลูกบ้านขึ้นว่าจ่ายแล้ว"); }} />
     </div>
@@ -202,6 +201,59 @@ function CopySheet({ open, onClose, m, initial }: { open: boolean; onClose: () =
         </>
       )}
       <BigButton label="คัดลอก" sub="วางใน LINE หรือโน้ตได้ทันที" onClick={async () => { if (await copyText(text)) { toast("คัดลอกแล้ว วางได้เลย"); onClose(); } }} />
+    </Sheet>
+  );
+}
+
+/** ยกเลิกการยืนยันรับเงิน · ติ๊กเลือกค่าไฟ / ค่าน้ำ */
+function UndoSheet({ open, onClose, m, onDone }: { open: boolean; onClose: () => void; m: OwnerMonth; onDone: (names: string) => void }) {
+  const parts = m.payment?.parts ?? { electric: null, water: null };
+  const items = (["electric", "water"] as const)
+    .filter((u) => parts[u] && parts[u]!.status !== "unpaid")
+    .map((u) => ({ u, p: parts[u]!, label: u === "electric" ? "ค่าไฟ" : "ค่าน้ำ", icon: u === "electric" ? ("zap" as const) : ("droplet" as const) }));
+  const [checked, setChecked] = useState<Record<string, boolean>>(() => (items.length === 1 ? { [items[0].u]: true } : {}));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const picked = items.filter((x) => checked[x.u]);
+  return (
+    <Sheet open={open} onClose={onClose} label="ยกเลิกการยืนยันรับเงิน">
+      <div className="row">
+        <span style={{ width: 44, height: 44, borderRadius: 22, background: "#fee2e2", display: "grid", placeItems: "center" }}><Icon name="x" color="var(--error)" /></span>
+        <div className="grow">
+          <div className="h2">ยกเลิกการยืนยันรับเงิน</div>
+          <div className="small muted">รอบ {monthLabel(m.month)} · ติ๊กรายการที่กดยืนยันผิด</div>
+        </div>
+      </div>
+      <div className="stack" style={{ gap: 10 }}>
+        {items.map(({ u, p, label, icon }) => {
+          const on = !!checked[u];
+          return (
+            <label key={u} className="card row" style={{ cursor: "pointer", border: `1.5px solid ${on ? "var(--error)" : "var(--line)"}` }}>
+              <input type="checkbox" checked={on} onChange={(e) => setChecked({ ...checked, [u]: e.target.checked })} style={{ width: 22, height: 22, accentColor: "var(--error)" }} />
+              <Icon name={icon} size={18} color={u === "electric" ? "var(--primary)" : "var(--secondary)"} />
+              <b className="grow">{label}</b>
+              <span className="small muted">ได้รับ {baht(p.received ?? 0)} · {thaiDate(p.receivedDate)}</span>
+            </label>
+          );
+        })}
+      </div>
+      <ErrorBox error={error} />
+      <button className="btn danger block" style={{ minHeight: 52 }} disabled={busy || !picked.length}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            for (const x of picked) await api.undoPayment(m.month, x.u);
+            onDone(picked.map((x) => x.label).join(" + "));
+          } catch (e) {
+            setError(e);
+          } finally {
+            setBusy(false);
+          }
+        }}>
+        {picked.length ? `ยกเลิกการยืนยัน ${picked.map((x) => x.label).join(" + ")}` : "ติ๊กรายการที่จะยกเลิก"}
+      </button>
+      <button className="btn ghost block" onClick={onClose}>ไม่ยกเลิก</button>
     </Sheet>
   );
 }

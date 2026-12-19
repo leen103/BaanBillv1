@@ -187,6 +187,7 @@ h1, h2, h3 { font-family: var(--f-display); margin: 0; line-height: 1.15; text-w
 .btn.secondary { background: var(--secondary); color: var(--on-dark); }
 .btn.success { background: var(--success); color: var(--on-dark); }
 .btn.ghost { background: transparent; }
+.btn.danger { background: var(--error); color: #fff; }
 .btn.on-dark2 { background: var(--dark-2); color: var(--on-dark); }
 .btn.block { width: 100%; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -279,6 +280,14 @@ a { color: var(--secondary); }
   .side-rail .tab { width: 68px; height: auto; padding: 10px 0; font-size: 12px; }
   .side-rail .cam-btn { margin-top: 12px; }
   .main { padding: 28px 32px 40px; background: var(--surface-alt); min-height: 100vh; }
+  /* พื้นหลังจอคอมเป็นสีเทาเดียวกับปุ่ม → ให้ปุ่มสีอ่อนเป็นสีขาวมีกรอบ จะได้เห็นชัด */
+  .main .btn:not(.dark):not(.primary):not(.secondary):not(.success):not(.on-dark2):not(.ghost):not(.danger),
+  .main .btn-big.light, .main .chip:not(.on), .main .icon-btn, .main .seg {
+    background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .main .card .btn:not(.dark):not(.primary):not(.secondary):not(.success):not(.on-dark2):not(.ghost):not(.danger),
+  .main .card .chip:not(.on) { background: var(--surface-alt); box-shadow: none; }
+  .main .seg button.on { background: var(--ink); color: var(--on-dark); box-shadow: none; }
   /* หน้าล็อกอิน/เลือกบทบาท บนจอใหญ่: การ์ดขาวกลางจอ */
   .main.auth { display: grid; place-items: center; padding: 40px 24px; }
   .main.auth .page { width: 100%; max-width: 460px; background: var(--surface); border: 1px solid var(--line); border-radius: 28px; padding: 36px 32px !important; box-shadow: 0 12px 40px rgb(0 0 0 / 0.06); }
