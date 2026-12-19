@@ -33,7 +33,7 @@ export async function getDb(): Promise<Db> {
   if (url) {
     const { default: postgres } = await import("postgres");
     // prepare:false จำเป็นสำหรับ Supabase transaction pooler
-    const sql = postgres(url, { prepare: false, max: 1, idle_timeout: 20, ssl: "require" });
+    const sql = postgres(url, { prepare: false, max: 4, idle_timeout: 20, connect_timeout: 10, ssl: "require" });
     db = { q: async (text, params = []) => (await sql.unsafe(text, params as never[])) as never };
     return db;
   }

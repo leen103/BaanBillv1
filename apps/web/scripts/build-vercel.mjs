@@ -32,7 +32,12 @@ await build({
 
 await writeFile(
   path.join(fn, ".vc-config.json"),
-  JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 30 }, null, 2),
+  JSON.stringify(
+    // syd1 = ซิดนีย์ ที่เดียวกับฐานข้อมูล Supabase (ap-southeast-2) · ลดเวลาไป-กลับต่อ query
+    { runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 30, regions: [process.env.FUNCTION_REGION || "syd1"] },
+    null,
+    2,
+  ),
 );
 await writeFile(path.join(fn, "package.json"), JSON.stringify({ type: "module" }));
 
