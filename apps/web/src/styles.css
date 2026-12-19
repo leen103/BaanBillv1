@@ -277,8 +277,7 @@ a { color: var(--secondary); }
     position: sticky; top: 0; height: 100vh;
   }
   .side-rail .tab { width: 68px; height: auto; padding: 10px 0; font-size: 12px; }
-  .side-rail .cam-btn { margin-top: 4px; }
-  .side-rail .rail-bottom { margin-top: auto; }
+  .side-rail .cam-btn { margin-top: 12px; }
   .main { padding: 28px 32px 40px; background: var(--surface-alt); min-height: 100vh; }
   /* หน้าล็อกอิน/เลือกบทบาท บนจอใหญ่: การ์ดขาวกลางจอ */
   .main.auth { display: grid; place-items: center; padding: 40px 24px; }
