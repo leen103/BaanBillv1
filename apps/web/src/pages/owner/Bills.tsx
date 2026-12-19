@@ -40,9 +40,16 @@ export function BillQuickCard({ m, who }: { m: OwnerMonth; who: "owner" | "tenan
         <button className={`btn ${isT ? "on-dark2" : ""}`} onClick={async () => (await copyText(baht(total).replace(/,/g, ""))) && toast(`คัดลอก ${baht(total)} แล้ว`)}>
           <Icon name="copy" size={16} /> คัดลอกยอด
         </button>
-        <Link className={`btn ${isT ? "success" : ""}`} to={`/bills?month=${m.month}&tab=${who}`}>
-          {isT ? <><Icon name="check" size={16} /> ยืนยันรับเงิน</> : "ดูรายละเอียด"}
-        </Link>
+        {isT && m.payment?.status === "paid" ? (
+          // รับครบแล้ว → ไม่ให้กดยืนยันซ้ำ · กดเพื่อไปแก้/ยกเลิกได้ถ้ากดผิด
+          <Link className="btn on-dark2" to={`/bills?month=${m.month}&tab=${who}`} aria-label="รับเงินแล้ว แก้ไขได้">
+            <Icon name="pencil" size={16} /> แก้ไขการรับเงิน
+          </Link>
+        ) : (
+          <Link className={`btn ${isT ? "success" : ""}`} to={`/bills?month=${m.month}&tab=${who}`}>
+            {isT ? <><Icon name="check" size={16} /> {m.payment?.status === "partial" ? "ยืนยันส่วนที่เหลือ" : "ยืนยันรับเงิน"}</> : "ดูรายละเอียด"}
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -121,8 +128,9 @@ export function OwnerBills() {
       )}
       {isT && m.payment && m.payment.status !== "unpaid" && (
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+          <span className="xs muted" style={{ width: "100%" }}>กดยืนยันผิด? ยกเลิกแล้วยืนยันใหม่ได้</span>
           {(["electric", "water"] as const).filter((u) => m.payment!.parts[u] && m.payment!.parts[u]!.status !== "unpaid").map((u) => (
-            <button key={u} className="btn ghost" onClick={async () => { await api.undoPayment(m.month, u); months.reload(); toast(`ยกเลิกการยืนยัน${u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"}แล้ว`); }}>
+            <button key={u} className="btn ghost" onClick={async () => { if (!window.confirm(`ยกเลิกการยืนยันรับเงิน${u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"} เดือนนี้?`)) return; await api.undoPayment(m.month, u); months.reload(); toast(`ยกเลิกการยืนยัน${u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"}แล้ว`); }}>
               ยกเลิกยืนยัน{u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"}
             </button>
           ))}

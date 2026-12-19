@@ -48,8 +48,11 @@ await writeFile(
       version: 3,
       routes: [
         { src: "^/api/(.*)$", dest: "/api?__p=$1" },
+        // ไฟล์ที่บอกว่า "มีเวอร์ชันใหม่" ห้ามแคช → มือถือเห็นอัปเดตทันที
+        { src: "^/(sw\\.js|registerSW\\.js|workbox-.*\\.js|index\\.html|manifest\\.webmanifest)?$", headers: { "cache-control": "no-cache, no-store, must-revalidate" }, continue: true },
+        { src: "^/assets/(.*)$", headers: { "cache-control": "public, max-age=31536000, immutable" }, continue: true },
         { handle: "filesystem" },
-        { src: "^/(?!api/).*", dest: "/index.html" },
+        { src: "^/(?!api/).*", dest: "/index.html", headers: { "cache-control": "no-cache, no-store, must-revalidate" } },
       ],
       crons: [{ path: "/api/cron/keepalive", schedule: "0 20 * * *" }],
     },

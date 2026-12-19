@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: "autoUpdate",
+      registerType: "prompt",
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
         name: "BaanBill · สมุดค่าน้ำค่าไฟ",
@@ -26,6 +26,8 @@ export default defineConfig({
       },
       workbox: {
         navigateFallbackDenylist: [/^\/api\//],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
         runtimeCaching: [
           { urlPattern: /^\/api\/(months|settings|me)/, handler: "NetworkFirst", options: { cacheName: "api", networkTimeoutSeconds: 4 } },
         ],
