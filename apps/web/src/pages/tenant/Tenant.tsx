@@ -14,7 +14,11 @@ const latest = (list: TenantMonth[]) => [...list].reverse().find((m) => m.total 
 function payPill(m: TenantMonth) {
   if (!m.payment) return <Pill tone="info">รอบิล</Pill>;
   if (m.payment.status === "paid") return <Pill tone="ok">จ่ายแล้ว</Pill>;
-  if (m.payment.status === "partial") return <Pill tone="warn">ค้าง {baht(r2(m.payment.amountDue - (m.payment.amountReceived ?? 0)))}</Pill>;
+  if (m.payment.status === "partial") {
+    const p = m.payment;
+    const pend = (["electric", "water"] as const).filter((u) => p.parts?.[u] && p.parts[u]!.status !== "paid").map((u) => (u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"));
+    return <Pill tone="warn">ค้าง{pend.join(" + ")} {baht(r2(p.amountDue - (p.amountReceived ?? 0)))}</Pill>;
+  }
   return <Pill tone="info">รอเจ้าของยืนยัน</Pill>;
 }
 

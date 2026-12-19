@@ -64,8 +64,9 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, "โหลดรูปไม่สำเร็จ");
     return URL.createObjectURL(await res.blob());
   },
-  confirmPayment: (month: string, amount: number, date: string) => req<{ ok: true }>(`/payments/${month}`, json("POST", { amount, date })),
-  undoPayment: (month: string) => req<{ ok: true }>(`/payments/${month}`, json("DELETE")),
+  confirmPayment: (month: string, amount: number, date: string, utility: Utility | "all" = "all") =>
+    req<{ ok: true }>(`/payments/${month}`, json("POST", { amount, date, utility })),
+  undoPayment: (month: string, utility?: Utility) => req<{ ok: true }>(`/payments/${month}${utility ? `?utility=${utility}` : ""}`, json("DELETE")),
   settings: () => req<{ tariffs: Tariffs }>("/settings"),
   saveSettings: (tariffs: Tariffs) => req<{ ok: true }>("/settings", json("PUT", { tariffs })),
   users: () => req<UserRow[]>("/users"),

@@ -56,6 +56,14 @@ export interface Reading {
   createdAt: string;
 }
 
+/** การรับเงินแยกรายการ (ค่าไฟ / ค่าน้ำ จ่ายไม่พร้อมกันได้) */
+export interface PaymentPart {
+  due: number;
+  received: number | null;
+  receivedDate: string | null;
+  status: PaymentStatus;
+}
+
 export interface Payment {
   month: string;
   amountDue: number;
@@ -63,6 +71,7 @@ export interface Payment {
   receivedDate: string | null;
   status: PaymentStatus;
   confirmedAt: string | null;
+  parts: { electric: PaymentPart | null; water: PaymentPart | null };
 }
 
 export interface OwnerMonth {

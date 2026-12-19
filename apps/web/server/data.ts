@@ -142,11 +142,36 @@ export function computeSplit(p: Period | null, t: Tariffs): SplitResult | null {
   );
 }
 
-function paymentFor(month: string, due: number | null, row: Row | undefined): Payment | null {
-  if (due == null) return null;
-  const received = row ? n(row.amount_received) : null;
-  const status: Payment["status"] = received == null ? "unpaid" : received + 0.005 >= due ? "paid" : "partial";
-  return { month, amountDue: due, amountReceived: received, receivedDate: row ? s(row.received_date) : null, status, confirmedAt: row ? s(row.confirmed_at) : null };
+const payStatus = (received: number | null, due: number): Payment["status"] =>
+  received == null ? "unpaid" : received + 0.005 >= due ? "paid" : "partial";
+
+/**
+ * สถานะรับเงินของเดือน · แยก ค่าไฟ / ค่าน้ำ
+ * แถว utility = 'all' (ยืนยันรวมทั้งเดือน แบบเดิม) นับให้ทุกรายการ
+ */
+function paymentFor(month: string, dueE: number | null, dueW: number | null, rows: Row[]): Payment | null {
+  if (dueE == null && dueW == null) return null;
+  const all = rows.find((r) => (r.utility ?? "all") === "all");
+  const allReceived = all ? n(all.amount_received) : null;
+  const allPaid = allReceived != null && allReceived + 0.005 >= (dueE ?? 0) + (dueW ?? 0);
+  const part = (u: "electric" | "water", due: number | null) => {
+    if (due == null) return null;
+    const row = rows.find((r) => r.utility === u);
+    if (row) { const rec = n(row.amount_received); return { due, received: rec, receivedDate: s(row.received_date), status: payStatus(rec, due) }; }
+    if (all) return { due, received: allPaid ? due : null, receivedDate: s(all.received_date), status: allPaid ? ("paid" as const) : ("partial" as const) };
+    return { due, received: null, receivedDate: null, status: "unpaid" as const };
+  };
+  const parts = { electric: part("electric", dueE), water: part("water", dueW) };
+  const amountDue = r2((dueE ?? 0) + (dueW ?? 0));
+  const perRows = rows.filter((r) => r.utility === "electric" || r.utility === "water");
+  const got = [...perRows.map((r) => n(r.amount_received) ?? 0), allReceived ?? 0];
+  const anyRow = rows.length > 0;
+  const amountReceived = anyRow ? r2(got.reduce((a, b) => a + b, 0)) : null;
+  const ps = [parts.electric, parts.water].filter(Boolean) as { status: Payment["status"] }[];
+  const status: Payment["status"] = ps.every((p) => p.status === "paid") ? "paid" : anyRow ? "partial" : "unpaid";
+  const dates = rows.map((r) => s(r.received_date)).filter(Boolean).sort() as string[];
+  const confirmed = rows.map((r) => s(r.confirmed_at)).filter(Boolean).sort() as string[];
+  return { month, amountDue, amountReceived, receivedDate: dates[dates.length - 1] ?? null, status, confirmedAt: confirmed[confirmed.length - 1] ?? null, parts };
 }
 
 /** สรุปทุกเดือนมุมมองเจ้าของ (เห็นทั้งสองฝ่าย) */
@@ -158,7 +183,8 @@ export async function ownerMonths(db: Db): Promise<OwnerMonth[]> {
     approvedBills(db),
   ]);
   const periods = periodRows.map(toPeriod);
-  const payments = new Map(paymentRows.map((r) => [String(r.month), r]));
+  const payments = new Map<string, Row[]>();
+  for (const r of paymentRows) payments.set(String(r.month), [...(payments.get(String(r.month)) ?? []), r]);
   const months = [...new Set(periods.map((p) => p.month))].sort();
   return months.map((month) => {
     const pe = periods.find((p) => p.month === month && p.utility === "electric") ?? null;
@@ -168,7 +194,7 @@ export async function ownerMonths(db: Db): Promise<OwnerMonth[]> {
     const parts = [se, sw].filter((x): x is Extract<SplitResult, { ok: true }> => !!x && x.ok);
     const tenantTotal = parts.length ? r2(parts.reduce((a, x) => a + x.tenant.total, 0)) : null;
     const ownerTotal = parts.length ? r2(parts.reduce((a, x) => a + x.owner.total, 0)) : null;
-    return { month, electric: { period: pe, split: se }, water: { period: pw, split: sw }, tenantTotal, ownerTotal, payment: paymentFor(month, tenantTotal, payments.get(month)), bills: bills.get(month) ?? { electric: null, water: null } };
+    return { month, electric: { period: pe, split: se }, water: { period: pw, split: sw }, tenantTotal, ownerTotal, payment: paymentFor(month, se && se.ok ? se.tenant.total : null, sw && sw.ok ? sw.tenant.total : null, payments.get(month) ?? []), bills: bills.get(month) ?? { electric: null, water: null } };
   });
 }
 

@@ -372,18 +372,26 @@ app.get("/bill-photos/:billId", async (c) => {
 // ---------- payments (owner confirms after checking LINE / bank app) ----------
 app.post("/payments/:month", requireOwner, async (c) => {
   const month = c.req.param("month");
-  const body = await c.req.json<{ amount: number; date?: string }>();
-  if (!isMonth(month) || typeof body.amount !== "number" || !(body.amount >= 0)) return bad(c, "ข้อมูลไม่ถูกต้อง");
-  await c.get("db").q(
-    `insert into payments (month, amount_received, received_date, confirmed_by) values ($1, $2, $3, $4)
-     on conflict (month) do update set amount_received = excluded.amount_received, received_date = excluded.received_date,
+  const body = await c.req.json<{ amount: number; date?: string; utility?: string }>();
+  const utility = body.utility ?? "all";
+  if (!isMonth(month) || typeof body.amount !== "number" || !(body.amount >= 0) || !["all", "electric", "water"].includes(utility)) return bad(c, "ข้อมูลไม่ถูกต้อง");
+  const db = c.get("db");
+  // ยืนยันแยกรายการแล้ว ไม่ใช้แถวรวมแบบเดิมของเดือนนั้นอีก (กันนับซ้ำ)
+  if (utility !== "all") await db.q("delete from payments where month = $1 and utility = 'all'", [month]);
+  else await db.q("delete from payments where month = $1 and utility <> 'all'", [month]);
+  await db.q(
+    `insert into payments (month, utility, amount_received, received_date, confirmed_by) values ($1, $2, $3, $4, $5)
+     on conflict (month, utility) do update set amount_received = excluded.amount_received, received_date = excluded.received_date,
        confirmed_by = excluded.confirmed_by, confirmed_at = now()`,
-    [month, body.amount, body.date || today(), c.get("user").id],
+    [month, utility, body.amount, body.date || today(), c.get("user").id],
   );
   return c.json({ ok: true });
 });
 app.delete("/payments/:month", requireOwner, async (c) => {
-  await c.get("db").q("delete from payments where month = $1", [c.req.param("month")]);
+  const utility = c.req.query("utility");
+  if (utility === "electric" || utility === "water") {
+    await c.get("db").q("delete from payments where month = $1 and utility = $2", [c.req.param("month"), utility]);
+  } else await c.get("db").q("delete from payments where month = $1", [c.req.param("month")]);
   return c.json({ ok: true });
 });
 

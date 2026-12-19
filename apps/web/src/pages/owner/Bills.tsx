@@ -12,7 +12,10 @@ function paymentPill(m: OwnerMonth) {
   const p = m.payment;
   if (!p) return <Pill tone="info">รอข้อมูล</Pill>;
   if (p.status === "paid") return <Pill tone="ok">ได้รับแล้ว {thaiDate(p.receivedDate)}</Pill>;
-  if (p.status === "partial") return <Pill tone="warn">ได้รับ {baht(p.amountReceived)} · ค้าง {baht(r2(p.amountDue - (p.amountReceived ?? 0)))}</Pill>;
+  if (p.status === "partial") {
+    const pend = (["electric", "water"] as const).filter((u) => p.parts[u] && p.parts[u]!.status !== "paid").map((u) => (u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"));
+    return <Pill tone="warn">ได้รับบางส่วน · ค้าง{pend.join(" + ")} {baht(r2(p.amountDue - (p.amountReceived ?? 0)))}</Pill>;
+  }
   return <Pill tone="info">รอรับเงิน</Pill>;
 }
 
@@ -117,9 +120,13 @@ export function OwnerBills() {
         <BigButton label="ยืนยันว่าได้รับเงินแล้ว" sub="เช็คยอดใน LINE / แอปธนาคารก่อนกด" tone="success" icon="check" onClick={() => setPayOpen(true)} />
       )}
       {isT && m.payment && m.payment.status !== "unpaid" && (
-        <button className="btn ghost" onClick={async () => { await api.undoPayment(m.month); months.reload(); toast("ยกเลิกการยืนยันแล้ว"); }}>
-          ยกเลิกการยืนยันรับเงิน
-        </button>
+        <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+          {(["electric", "water"] as const).filter((u) => m.payment!.parts[u] && m.payment!.parts[u]!.status !== "unpaid").map((u) => (
+            <button key={u} className="btn ghost" onClick={async () => { await api.undoPayment(m.month, u); months.reload(); toast(`ยกเลิกการยืนยัน${u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"}แล้ว`); }}>
+              ยกเลิกยืนยัน{u === "electric" ? "ค่าไฟ" : "ค่าน้ำ"}
+            </button>
+          ))}
+        </div>
       )}
       {(m.bills?.electric || m.bills?.water) && (
         <div className="cols-2">
@@ -134,7 +141,7 @@ export function OwnerBills() {
       </div>
 
       <CopySheet open={copyOpen} onClose={() => setCopyOpen(false)} m={m} initial={tab} />
-      <PaymentSheet open={payOpen} onClose={() => setPayOpen(false)} m={m} onDone={() => { setPayOpen(false); months.reload(); toast("ยืนยันรับเงินแล้ว · ประวัติลูกบ้านขึ้นว่าจ่ายแล้ว"); }} />
+      <PaymentSheet key={`${m.month}-${payOpen}`} open={payOpen} onClose={() => setPayOpen(false)} m={m} onDone={() => { setPayOpen(false); months.reload(); toast("ยืนยันรับเงินแล้ว · ประวัติลูกบ้านขึ้นว่าจ่ายแล้ว"); }} />
     </div>
   );
 }
@@ -184,29 +191,57 @@ function CopySheet({ open, onClose, m, initial }: { open: boolean; onClose: () =
 
 /** หน้า 17 · ยืนยันรับเงิน */
 function PaymentSheet({ open, onClose, m, onDone }: { open: boolean; onClose: () => void; m: OwnerMonth; onDone: () => void }) {
-  const [amount, setAmount] = useState(String(m.tenantTotal ?? ""));
+  const parts = m.payment?.parts ?? { electric: null, water: null };
+  const items = (["electric", "water"] as const)
+    .map((u) => ({ u, p: parts[u], label: u === "electric" ? "ค่าไฟ" : "ค่าน้ำ", icon: u === "electric" ? ("zap" as const) : ("droplet" as const) }))
+    .filter((x) => x.p != null);
+  const unpaid = items.filter((x) => x.p!.status !== "paid");
+  const [checked, setChecked] = useState<Record<string, boolean>>(() => Object.fromEntries(unpaid.map((x) => [x.u, true])));
+  const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries(unpaid.map((x) => [x.u, String(r2(x.p!.due - (x.p!.received ?? 0)))])));
   const [date, setDate] = useState(todayISO());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const due = m.tenantTotal ?? 0;
-  const a = Number(amount);
+  const picked = unpaid.filter((x) => checked[x.u]);
+  const sum = r2(picked.reduce((a, x) => a + (Number(amounts[x.u]) || 0), 0));
+  const valid = picked.length > 0 && picked.every((x) => Number(amounts[x.u]) >= 0);
   return (
     <Sheet open={open} onClose={onClose} label="ยืนยันรับเงิน">
       <div className="row">
         <span style={{ width: 44, height: 44, borderRadius: 22, background: "var(--success-soft)", display: "grid", placeItems: "center" }}><Icon name="check" color="var(--success)" /></span>
         <div className="grow">
           <div className="h2">ยืนยันว่าได้รับเงินแล้ว</div>
-          <div className="small muted">ลูกบ้าน · รอบ {monthLabel(m.month)}</div>
+          <div className="small muted">ลูกบ้าน · รอบ {monthLabel(m.month)} · ติ๊กเฉพาะรายการที่โอนมาแล้ว</div>
         </div>
       </div>
-      <div className="card alt">
-        <div className="small muted">ยอดที่ต้องได้รับ</div>
-        <div className="num" style={{ fontSize: 30, fontWeight: 700 }}>{baht(due)} บาท</div>
+      <div className="stack" style={{ gap: 10 }}>
+        {items.map(({ u, p, label, icon }) => {
+          const done = p!.status === "paid";
+          const on = !done && !!checked[u];
+          const a = Number(amounts[u]);
+          const left = r2(p!.due - (p!.received ?? 0));
+          return (
+            <div key={u} className={`card ${on ? "" : "alt"} stack`} style={{ gap: 8, border: `1.5px solid ${on ? "var(--success)" : "var(--line)"}` }}>
+              <label className="row" style={{ cursor: done ? "default" : "pointer" }}>
+                <input type="checkbox" checked={done || on} disabled={done} onChange={(e) => setChecked({ ...checked, [u]: e.target.checked })}
+                  style={{ width: 22, height: 22, accentColor: "var(--success)" }} />
+                <Icon name={icon} size={18} color={u === "electric" ? "var(--primary)" : "var(--secondary)"} />
+                <b className="grow">{label}</b>
+                {done ? <Pill tone="ok">ได้รับแล้ว {thaiDate(p!.receivedDate)}</Pill> : <span className="num">{baht(left)} บาท</span>}
+              </label>
+              {on && (
+                <div className="field">
+                  <label htmlFor={`pay-${u}`}>ยอดที่ได้รับจริง ({label})</label>
+                  <input id={`pay-${u}`} className="input" inputMode="decimal" value={amounts[u] ?? ""} onChange={(e) => setAmounts({ ...amounts, [u]: e.target.value })} />
+                  {Number.isFinite(a) && a > 0 && a + 0.005 < left && <span className="hint">โอนไม่ครบ · ค้างอีก {baht(r2(left - a))} บาท</span>}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
-      <div className="field">
-        <label htmlFor="pay-amount">ยอดที่ได้รับจริง</label>
-        <input id="pay-amount" className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        {Number.isFinite(a) && a > 0 && a + 0.005 < due && <span className="hint">โอนไม่ครบ · ค้างอีก {baht(r2(due - a))} บาท</span>}
+      <div className="card alt row">
+        <span className="grow small muted">รวมที่ยืนยันครั้งนี้</span>
+        <span className="num h2">{baht(sum)} บาท</span>
       </div>
       <div className="field">
         <label htmlFor="pay-date">วันที่ได้รับ</label>
@@ -218,15 +253,18 @@ function PaymentSheet({ open, onClose, m, onDone }: { open: boolean; onClose: ()
       </div>
       <ErrorBox error={error} />
       <BigButton
-        label="ยืนยันรับเงินแล้ว"
-        sub='ประวัติลูกบ้านจะขึ้นว่า "จ่ายแล้ว"'
+        label={picked.length === 2 ? "ยืนยันรับเงิน ค่าไฟ + ค่าน้ำ" : picked.length === 1 ? `ยืนยันรับเงิน${picked[0].label}` : "ติ๊กรายการที่ได้รับเงิน"}
+        sub='ประวัติลูกบ้านจะขึ้นว่า "จ่ายแล้ว" เฉพาะรายการที่ติ๊ก'
         tone="success"
         icon="check"
-        disabled={busy || !(a >= 0)}
+        disabled={busy || !valid}
         onClick={async () => {
           setBusy(true);
           try {
-            await api.confirmPayment(m.month, a, date);
+            for (const x of picked) {
+              const prev = x.p!.received ?? 0;
+              await api.confirmPayment(m.month, r2(prev + Number(amounts[x.u])), date, x.u);
+            }
             onDone();
           } catch (e) {
             setError(e);
