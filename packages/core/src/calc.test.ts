@@ -34,11 +34,14 @@ describe("electric split", () => {
     expect(r.total).toBe(5816.58);
     expect(r.matchesBill).toBe(true);
   });
-  it("rejects sub meter larger than main", () => {
+  it("sub meter larger than main → auto split in half", () => {
     const r = splitElectric({ mainPrev: 0, mainCur: 100, subPrev: 0, subCur: 200, ft: 0.1623 });
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.code).toBe("sub_exceeds_main");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.ownerShare).toBe(0.5);
+    expect(r.owner.units).toBeNull();
+    expect(r.owner.total + r.tenant.total).toBeCloseTo(r.total, 2);
+    expect(r.owner.note).toMatch(/หารครึ่งอัตโนมัติ/);
   });
 });
 
@@ -57,11 +60,35 @@ describe("electric split · พ.ย. 69", () => {
 });
 
 describe("water split", () => {
-  it("main 0 units without special agreement → flagged, not auto-split", () => {
-    const r = splitWater({ mainPrev: 1455, mainCur: 1455, subPrev: 52.416, subCur: 78.777 });
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.code).toBe("no_usage");
+  it("main 0 units → auto split in half", () => {
+    const r = splitWater({ mainPrev: 1455, mainCur: 1455, subPrev: 52.416, subCur: 78.777, billTotal: 192.6 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.owner.total).toBe(96.3);
+    expect(r.tenant.total).toBe(96.3);
+  });
+  it("sub > main (tenant negative) → auto split in half · บิล 2 พ.ย. 69 = 157.29 each", () => {
+    const r = splitWater({ mainPrev: 1455, mainCur: 1469, subPrev: 52.416, subCur: 78.777, billTotal: 314.58 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.owner.total).toBe(157.29);
+    expect(r.tenant.total).toBe(157.29);
+    expect(r.matchesBill).toBe(true);
+  });
+  it("normal month → main − sub", () => {
+    const r = splitWater({ mainPrev: 1435, mainCur: 1455, subPrev: 0.41, subCur: 18.453, minimum: 0, baseOverride: 262, billTotal: 312.44 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.owner.total).toBe(268.96);
+    expect(r.tenant.total).toBe(43.48);
+  });
+  it("PWA Phuket tiers: 149 units = 4,399.31 (owner fixed 300 → tenant 4,099.31)", () => {
+    const r = splitWater({ mainPrev: 1469, mainCur: 1618, subPrev: 78.777, subCur: 106.326, ownerFixed: 300, billTotal: 4399.31 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.matchesBill).toBe(true);
+    expect(r.owner.total).toBe(300);
+    expect(r.tenant.total).toBe(4099.31);
   });
   it("ต.ค. 69 special case (accident): split in half as agreed, 96.30 each", () => {
     const r = splitWater({ mainPrev: 1455, mainCur: 1455, zeroShare: 0.5, billTotal: 192.6 });
@@ -84,8 +111,8 @@ describe("water split", () => {
     expect(r.totalUnits).toBe(35);
     expect(r.owner.total + r.tenant.total).toBeCloseTo(r.total, 2);
   });
-  it("flags sub > main (stuck main meter)", () => {
-    const r = splitWater({ mainPrev: 1455, mainCur: 1460, subPrev: 52.416, subCur: 78.777 });
+  it("still flags a missing sub reading when main moved", () => {
+    const r = splitWater({ mainPrev: 1455, mainCur: 1460 });
     expect(r.ok).toBe(false);
   });
 });

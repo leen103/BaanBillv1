@@ -31,6 +31,7 @@ export interface Period {
   discount: number | null;
   baseOverride: number | null;
   zeroShare: number | null;
+  ownerFixed: number | null;
   billTotal: number | null;
   dueDate: string | null;
   note: string | null;

@@ -38,6 +38,7 @@ export function toPeriod(r: Row): Period {
     discount: n(r.discount),
     baseOverride: n(r.base_override),
     zeroShare: n(r.zero_share),
+    ownerFixed: n(r.owner_fixed),
     billTotal: n(r.bill_total),
     dueDate: s(r.due_date),
     note: s(r.note),
@@ -135,7 +136,7 @@ export function computeSplit(p: Period | null, t: Tariffs): SplitResult | null {
   return splitWater(
     {
       mainPrev: p.mainPrev, mainCur: p.mainCur, subPrev: p.subPrev, subCur: p.subCur, minimum: p.minimum ?? undefined, service: p.service ?? undefined,
-      vat: p.vat ?? undefined, discount: p.discount ?? undefined, baseOverride: p.baseOverride, zeroShare: p.zeroShare ?? undefined, billTotal: p.billTotal,
+      vat: p.vat ?? undefined, discount: p.discount ?? undefined, baseOverride: p.baseOverride, zeroShare: p.zeroShare ?? undefined, ownerFixed: p.ownerFixed, billTotal: p.billTotal,
     },
     t,
   );

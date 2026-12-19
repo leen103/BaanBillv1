@@ -15,21 +15,32 @@ export function UtilitySection(props: {
   const { utility, share, who } = props;
   const isE = utility === "electric";
   const unitLabel = isE ? "หน่วย" : "ลบ.ม.";
-  const sub =
-    share.units == null
+  const sub = share.special
+    ? share.special.label
+    : share.note
+      ? share.note
+      : share.units == null
       ? "กรณีพิเศษ · หารครึ่งตามที่ตกลง"
       : who === "tenant"
         ? `${units(share.units)} ${unitLabel} (หลัก ${units(props.mainUnits)} − ย่อย ${units(props.subUnits)})`
         : `${units(share.units)} ${unitLabel} (มิเตอร์ย่อย)`;
   const rows: [string, number][] = [];
-  if (isE) {
-    rows.push([`ค่าไฟ ${units(share.units)} × ${props.avgRate?.toFixed(4) ?? "–"}`, share.base]);
-    rows.push([`Ft ${units(share.units)} × ${props.ftRate ?? "–"}`, share.ft]);
+  if (share.special) rows.push(...share.special.lines);
+  else if (isE) {
+    if (share.units == null) {
+      rows.push(["ค่าไฟ ÷ 2", share.base]);
+      rows.push(["Ft ÷ 2", share.ft]);
+    } else {
+      rows.push([`ค่าไฟ ${units(share.units)} × ${props.avgRate?.toFixed(4) ?? "–"}`, share.base]);
+      rows.push([`Ft ${units(share.units)} × ${props.ftRate ?? "–"}`, share.ft]);
+    }
   } else {
     rows.push([share.units == null ? "ค่าน้ำ ÷ 2" : `ค่าน้ำ (ตามสัดส่วน)`, share.base]);
   }
-  rows.push([`ค่าบริการ ${baht(props.serviceTotal)} ÷ 2`, share.service]);
-  rows.push(["VAT 7%", share.vat]);
+  if (!share.special) {
+    rows.push([`ค่าบริการ ${baht(props.serviceTotal)} ÷ 2`, share.service]);
+    rows.push(["VAT 7%", share.vat]);
+  }
   return (
     <div className="card stack" style={{ gap: 6 }}>
       <div className="row">

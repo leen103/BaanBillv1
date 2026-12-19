@@ -111,7 +111,7 @@ app.get("/rounds/open", async (c) => {
 const PERIOD_FIELDS: Record<string, string> = {
   mainPrev: "main_prev", mainCur: "main_cur", mainReadDate: "main_read_date", subPrev: "sub_prev", subCur: "sub_cur",
   subReadDate: "sub_read_date", ft: "ft", service: "service", vat: "vat", minimum: "minimum", discount: "discount",
-  baseOverride: "base_override", zeroShare: "zero_share", billTotal: "bill_total", dueDate: "due_date", note: "note",
+  baseOverride: "base_override", zeroShare: "zero_share", ownerFixed: "owner_fixed", billTotal: "bill_total", dueDate: "due_date", note: "note",
 };
 const TEXT_FIELDS = new Set(["mainReadDate", "subReadDate", "dueDate", "note"]);
 

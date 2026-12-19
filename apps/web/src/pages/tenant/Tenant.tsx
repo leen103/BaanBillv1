@@ -4,6 +4,7 @@ import { baht, monthLabel, r2, thaiDate, units, type TenantMonth } from "@baanbi
 import { api, copyText } from "../../api";
 import { UtilitySection } from "../../components/BillCards";
 import { BillPhotoButton } from "../../components/BillPhoto";
+import { HistoryTable } from "../../components/HistoryTable";
 import { BarChart } from "../../components/Charts";
 import { Icon } from "../../components/Icon";
 import { Blob, ErrorBox, IconBox, Loading, Pill, RoleChip, useAsync, useToast } from "../../components/ui";
@@ -185,6 +186,20 @@ export function TenantHistory() {
           </span>
         )}
       </div>
+      <HistoryTable
+        title="ตารางเทียบรายเดือน (ส่วนของฉัน)"
+        csvName="ค่าน้ำค่าไฟ-ของฉัน"
+        rows={list.map((m) => ({
+          month: m.month,
+          eUnits: m.electric.share?.units ?? null,
+          eBaht: m.electric.share?.total ?? null,
+          wUnits: m.water.share?.units ?? null,
+          wBaht: m.water.share?.total ?? null,
+          wNote: m.water.share && m.water.share.units == null ? "หารครึ่ง" : undefined,
+          paid: m.payment?.status === "paid",
+        }))}
+      />
+      <h2 className="h3">รายการ</h2>
       <div className="chips">
         {([["all", "ทั้งหมด"], ["waiting", "รอยืนยัน"], ["paid", "จ่ายแล้ว"]] as const).map(([k, l]) => (
           <button key={k} className={`chip ${filter === k ? "on" : ""}`} onClick={() => setFilter(k)}>{l}</button>

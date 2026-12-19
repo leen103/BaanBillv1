@@ -34,7 +34,7 @@ export function BillEntry() {
       ft: str(p?.ft ?? (isE ? 0.1623 : "")), service: str(p?.service ?? (isE ? t.electric.service : t.water.service)),
       vat: str(p?.vat ?? t.vat), minimum: str(p?.minimum ?? (isE ? "" : t.water.minimum)),
       baseOverride: str(p?.baseOverride), billTotal: str(p?.billTotal), dueDate: str(p?.dueDate), note: str(p?.note),
-      zeroShare: str(p?.zeroShare),
+      zeroShare: str(p?.zeroShare), ownerFixed: str(p?.ownerFixed),
     });
   }, [period.loading, period.data, settings.data, isE]);
 
@@ -42,7 +42,7 @@ export function BillEntry() {
     const t = settings.data?.tariffs ?? DEFAULT_TARIFFS;
     if (isE)
       return splitElectric({ mainPrev: num(f.mainPrev), mainCur: num(f.mainCur), subPrev: num(f.subPrev), subCur: num(f.subCur), ft: num(f.ft) ?? 0, service: num(f.service) ?? undefined, vat: num(f.vat) ?? undefined, billTotal: num(f.billTotal) }, t);
-    return splitWater({ mainPrev: num(f.mainPrev), mainCur: num(f.mainCur), subPrev: num(f.subPrev), subCur: num(f.subCur), minimum: num(f.minimum) ?? undefined, service: num(f.service) ?? undefined, vat: num(f.vat) ?? undefined, baseOverride: num(f.baseOverride), zeroShare: num(f.zeroShare), billTotal: num(f.billTotal) }, t);
+    return splitWater({ mainPrev: num(f.mainPrev), mainCur: num(f.mainCur), subPrev: num(f.subPrev), subCur: num(f.subCur), minimum: num(f.minimum) ?? undefined, service: num(f.service) ?? undefined, vat: num(f.vat) ?? undefined, baseOverride: num(f.baseOverride), zeroShare: num(f.zeroShare), ownerFixed: num(f.ownerFixed), billTotal: num(f.billTotal) }, t);
   }, [f, isE, settings.data]);
 
   if (period.loading || settings.loading) return <Loading />;
@@ -63,7 +63,7 @@ export function BillEntry() {
       mainPrev: num(f.mainPrev), mainCur: num(f.mainCur), mainReadDate: f.mainReadDate || null,
       subPrev: num(f.subPrev), subCur: num(f.subCur), subReadDate: f.subReadDate || null,
       service: num(f.service), vat: num(f.vat), billTotal: num(f.billTotal), dueDate: f.dueDate || null, note: f.note || null,
-      ...(isE ? { ft: num(f.ft) } : { minimum: num(f.minimum), baseOverride: num(f.baseOverride), zeroShare: num(f.zeroShare) }),
+      ...(isE ? { ft: num(f.ft) } : { minimum: num(f.minimum), baseOverride: num(f.baseOverride), zeroShare: num(f.zeroShare), ownerFixed: num(f.ownerFixed) }),
     };
     try {
       await api.savePeriod(utility as Utility, month, body);
@@ -121,7 +121,24 @@ export function BillEntry() {
               <b>กรณีพิเศษ: หารครึ่งตามที่ตกลง</b>
               <span className="small muted">ใช้เฉพาะเหตุผิดปกติ เช่น มิเตอร์หลักเสีย/ไม่ขยับ · ปกติคิดตามมิเตอร์ย่อยเหมือนค่าไฟ</span>
             </div>
-            <Toggle label="กรณีพิเศษ หารครึ่ง" on={num(f.zeroShare) != null} onChange={(v) => setF({ ...f, zeroShare: v ? "0.5" : "" })} />
+            <Toggle label="กรณีพิเศษ หารครึ่ง" on={num(f.zeroShare) != null} onChange={(v) => setF({ ...f, zeroShare: v ? "0.5" : "", ownerFixed: v ? "" : f.ownerFixed })} />
+          </div>
+        )}
+        {!isE && (
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="row" style={{ alignItems: "center" }}>
+              <div className="grow stack" style={{ gap: 2 }}>
+                <b>กรณีพิเศษ: เจ้าของจ่ายยอดตายตัว</b>
+                <span className="small muted">เช่น เดือนที่น้ำรั่ว ตกลงกันว่าเจ้าของจ่าย X บาท ที่เหลือลูกบ้านจ่าย</span>
+              </div>
+              <Toggle label="กรณีพิเศษ ยอดตายตัว" on={(f.ownerFixed ?? "") !== ""} onChange={(v) => setF({ ...f, ownerFixed: v ? "300" : "", zeroShare: v ? "" : f.zeroShare })} />
+            </div>
+            {(f.ownerFixed ?? "") !== "" && (
+              <div className="field">
+                <label htmlFor="ownerFixed">เจ้าของจ่าย (บาท รวม VAT)</label>
+                <input id="ownerFixed" className="input" inputMode="decimal" value={f.ownerFixed ?? ""} onChange={(e) => setF({ ...f, ownerFixed: e.target.value })} />
+              </div>
+            )}
           </div>
         )}
       </div>

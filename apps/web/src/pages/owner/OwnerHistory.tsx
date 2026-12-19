@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { baht, monthLabel, r2, units } from "@baanbill/core";
 import { api } from "../../api";
 import { BarChart } from "../../components/Charts";
+import { HistoryTable, type HistoryRow } from "../../components/HistoryTable";
 import { ErrorBox, Loading, Pill, RoleChip, useAsync } from "../../components/ui";
 import { okSplit } from "./OwnerHome";
 
@@ -10,6 +11,7 @@ import { okSplit } from "./OwnerHome";
 export function OwnerHistory() {
   const months = useAsync(() => api.ownerMonths(), []);
   const [filter, setFilter] = useState<"all" | "electric" | "water" | "unpaid">("all");
+  const [who, setWho] = useState<"house" | "tenant" | "owner">("house");
   if (months.loading) return <Loading />;
   const list = months.data ?? [];
   const received = r2(list.reduce((a, m) => a + (m.payment?.amountReceived ?? 0), 0));
@@ -45,6 +47,25 @@ export function OwnerHistory() {
         />
         <div className="legend"><span><i style={{ background: "var(--primary)" }} />ลูกบ้าน</span><span><i style={{ background: "var(--tertiary)" }} />เจ้าของ</span></div>
       </div>
+      <div className="seg" role="tablist" aria-label="ดูตัวเลขของ">
+        {([["house", "ทั้งบ้าน"], ["tenant", "ลูกบ้าน"], ["owner", "เจ้าของ"]] as const).map(([k, l]) => (
+          <button key={k} className={who === k ? "on" : ""} onClick={() => setWho(k)}>{l}</button>
+        ))}
+      </div>
+      <HistoryTable
+        title={`ตารางเทียบรายเดือน · ${who === "house" ? "ทั้งบ้าน (ตามบิล)" : who === "tenant" ? "ส่วนลูกบ้าน" : "ส่วนเจ้าของ"}`}
+        csvName={`ค่าน้ำค่าไฟ-${who === "house" ? "ทั้งบ้าน" : who === "tenant" ? "ลูกบ้าน" : "เจ้าของ"}`}
+        rows={list.map((m): HistoryRow => {
+          const e = okSplit(m.electric.split);
+          const w = okSplit(m.water.split);
+          const pick = (s: typeof e, fallback: number | null | undefined) =>
+            who === "house" ? { u: s?.totalUnits ?? null, b: s?.total ?? fallback ?? null } : { u: s?.[who].units ?? null, b: s?.[who].total ?? null };
+          const pe = pick(e, m.electric.period?.billTotal);
+          const pw = pick(w, m.water.period?.billTotal);
+          return { month: m.month, eUnits: pe.u, eBaht: pe.b, wUnits: pw.u, wBaht: pw.b, wNote: w && who !== "house" && w[who].units == null ? "หารครึ่ง" : undefined, paid: who !== "owner" ? m.payment?.status === "paid" : null };
+        })}
+      />
+      <h2 className="h3">รายการ</h2>
       {rows.map(({ m, u, s, p }) => (
         <Link key={`${m.month}-${u}`} to={`/bills?month=${m.month}`} className="card alt stack" style={{ gap: 4, textDecoration: "none", color: "inherit" }}>
           <div className="row">
