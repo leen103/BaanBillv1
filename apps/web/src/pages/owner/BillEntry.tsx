@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { baht, DEFAULT_TARIFFS, monthLabel, splitElectric, splitWater, units, type Period, type Utility } from "@baanbill/core";
 import { api, ApiError } from "../../api";
 import { Icon } from "../../components/Icon";
@@ -90,6 +90,7 @@ export function BillEntry() {
           <div className="h3">กรอกตามใบแจ้งหนี้</div>
           <div className="xs" style={{ opacity: 0.75 }}>เลขมิเตอร์หลักและยอดรวมทั้งสิ้นอยู่บนบิล</div>
         </div>
+        <Link to={`/bill-upload?u=${utility}&month=${month}`} className="btn primary" style={{ minHeight: 40 }}><Icon name="camera" size={16} /> อ่านจากรูปบิล</Link>
       </div>
       <div className="card stack">
         <div className="h3">มิเตอร์หลัก (จากบิล)</div>

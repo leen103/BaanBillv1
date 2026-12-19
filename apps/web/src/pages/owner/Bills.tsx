@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { baht, monthLabel, ownerMessage, r2, tenantMessage, thaiDate, type OwnerMonth } from "@baanbill/core";
 import { api, copyText, todayISO } from "../../api";
 import { splitToSection } from "../../components/BillCards";
+import { BillPhotoButton } from "../../components/BillPhoto";
 import { Icon } from "../../components/Icon";
 import { BigButton, Blob, ErrorBox, Loading, Pill, RoleChip, Sheet, Toggle, useAsync, useToast } from "../../components/ui";
 import { latestMonth, okSplit } from "./OwnerHome";
@@ -120,6 +121,13 @@ export function OwnerBills() {
           ยกเลิกการยืนยันรับเงิน
         </button>
       )}
+      {(m.bills?.electric || m.bills?.water) && (
+        <div className="cols-2">
+          <BillPhotoButton billId={m.bills?.electric} label="รูปบิลค่าไฟ" />
+          <BillPhotoButton billId={m.bills?.water} label="รูปบิลค่าน้ำ" />
+        </div>
+      )}
+      <Link className="btn" to={`/bill-upload?month=${m.month}`}><Icon name="camera" size={16} /> อัปโหลดรูปบิล</Link>
       <div className="cols-2">
         <Link className="btn" to={`/bill/electric/${m.month}`}><Icon name="pencil" size={16} /> แก้บิลค่าไฟ</Link>
         <Link className="btn" to={`/bill/water/${m.month}`}><Icon name="pencil" size={16} /> แก้บิลค่าน้ำ</Link>

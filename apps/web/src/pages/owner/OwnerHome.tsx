@@ -23,7 +23,7 @@ function greeting() {
 export function OwnerHome() {
   const { me } = useSession();
   const months = useAsync(() => api.ownerMonths(), []);
-  const pending = useAsync(() => api.readings("pending"), []);
+  const pending = useAsync(async () => [...(await api.readings("pending")), ...(await api.bills({ status: "pending" }))], []);
   const [sel, setSel] = useState<string | null>(null);
   const list = months.data ?? [];
   const m = useMemo(() => (sel ? list.find((x) => x.month === sel) ?? null : latestMonth(list)), [sel, list]);

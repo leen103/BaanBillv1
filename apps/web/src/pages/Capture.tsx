@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { monthLabel, r3, thaiDate, units, type Reading, type Utility } from "@baanbill/core";
 import { api, compressImage, fileDate, todayISO } from "../api";
 import { Icon } from "../components/Icon";
@@ -124,10 +124,14 @@ export function CapturePage() {
         })}
       </div>
 
-      <div className="card alt stack" style={{ gap: 6 }}>
-        <div className="row small" style={{ fontWeight: 600 }}><Icon name="receipt" size={18} /> มิเตอร์หลัก · ไม่ต้องถ่าย ได้จากบิล</div>
-        <div className="xs muted">ไฟหลัก: บิล PEA (อ่านประมาณวันที่ 22) · น้ำหลัก: บิล กปภ. (อ่านประมาณวันที่ 1)</div>
-      </div>
+      <Link to="/bill-upload" className="card alt row" style={{ textDecoration: "none", color: "inherit" }}>
+        <Icon name="receipt" size={22} />
+        <div className="stack grow" style={{ gap: 2 }}>
+          <span className="small" style={{ fontWeight: 600 }}>มิเตอร์หลัก · ได้จากบิล → อัปโหลดรูปบิล</span>
+          <span className="xs muted">บิล PEA (อ่านราววันที่ 22) · บิล กปภ. (อ่านราววันที่ 1) · AI อ่านค่าให้</span>
+        </div>
+        <Icon name="chevronRight" />
+      </Link>
 
       {isTenant && (
         <div className="card soft-tertiary row top small">

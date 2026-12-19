@@ -1,4 +1,4 @@
-import type { Me, OwnerMonth, Period, Reading, Tariffs, TenantMonth, Utility } from "@baanbill/core";
+import type { Bill, BillFields, Me, OwnerMonth, Period, Reading, Tariffs, TenantMonth, Utility } from "@baanbill/core";
 import { authHeaders } from "./supabase";
 
 export class ApiError extends Error {
@@ -51,6 +51,16 @@ export const api = {
   /** รูปต้องส่ง token ไปด้วย จึงโหลดเป็น blob URL */
   photoBlobUrl: async (readingId: string) => {
     const res = await fetch(`/api/photos/${readingId}`, { headers: await authHeaders() });
+    if (!res.ok) throw new ApiError(res.status, "โหลดรูปไม่สำเร็จ");
+    return URL.createObjectURL(await res.blob());
+  },
+  bills: (q: { status?: string; month?: string } = {}) => req<Bill[]>(`/bills?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  uploadBill: (form: FormData) => req<Bill>("/bills", { method: "POST", body: form }),
+  confirmBill: (id: string, body: BillFields & { month: string }) => req<{ ok: true; status: string; month: string }>(`/bills/${id}/confirm`, json("PATCH", body)),
+  reviewBill: (id: string, body: Partial<BillFields> & { action: "approve" | "reject"; month?: string; note?: string }) =>
+    req<{ ok: true; status: string; month?: string }>(`/bills/${id}/review`, json("POST", body)),
+  billPhotoBlobUrl: async (billId: string) => {
+    const res = await fetch(`/api/bill-photos/${billId}`, { headers: await authHeaders() });
     if (!res.ok) throw new ApiError(res.status, "โหลดรูปไม่สำเร็จ");
     return URL.createObjectURL(await res.blob());
   },

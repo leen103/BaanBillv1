@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { monthLabel, r3, thaiDate, units, type Reading } from "@baanbill/core";
+import { baht, monthLabel, r3, thaiDate, units, type Bill, type Reading } from "@baanbill/core";
+import { useBillPhoto } from "../../components/BillPhoto";
 import { api } from "../../api";
 import { Icon } from "../../components/Icon";
 import { BackButton, BigButton, ErrorBox, Loading, Odometer, Pill, useAsync, useToast } from "../../components/ui";
@@ -7,17 +8,20 @@ import { BackButton, BigButton, ErrorBox, Loading, Odometer, Pill, useAsync, use
 /** หน้า 18 · ตรวจรูปจากลูกบ้าน */
 export function ReviewPage() {
   const list = useAsync(() => api.readings("pending"), []);
-  if (list.loading) return <Loading />;
+  const bills = useAsync(() => api.bills({ status: "pending" }), []);
+  if (list.loading || bills.loading) return <Loading />;
+  const n = (list.data?.length ?? 0) + (bills.data?.length ?? 0);
   return (
     <div className="page">
       <div className="row">
         <BackButton to="/" />
         <span className="grow" />
-        <Pill tone="warn">รอคุณตรวจ {list.data?.length ?? 0}</Pill>
+        <Pill tone="warn">รอคุณตรวจ {n}</Pill>
       </div>
-      <h1 className="h1" style={{ fontSize: 30 }}>ลูกบ้านส่งรูป<br />มิเตอร์ย่อยมา</h1>
-      <ErrorBox error={list.error} />
-      {list.data?.length === 0 && <div className="empty">ไม่มีรูปที่รอตรวจ</div>}
+      <h1 className="h1" style={{ fontSize: 30 }}>ลูกบ้านส่งรูป<br />มาให้ตรวจ</h1>
+      <ErrorBox error={list.error ?? bills.error} />
+      {n === 0 && <div className="empty">ไม่มีรูปที่รอตรวจ</div>}
+      {bills.data?.map((b) => <BillReviewCard key={b.id} b={b} onDone={bills.reload} />)}
       {list.data?.map((r) => <ReviewCard key={r.id} r={r} onDone={list.reload} />)}
     </div>
   );
@@ -99,6 +103,61 @@ function ReviewCard({ r, onDone }: { r: Reading; onDone: () => void }) {
       <div className="cols-2">
         <button className="btn" onClick={() => setEdit(!edit)} disabled={busy}>{edit ? "ยกเลิกแก้" : "แก้เลขเอง"}</button>
         <button className="btn" onClick={() => act("retake")} disabled={busy}>ขอให้ถ่ายใหม่</button>
+      </div>
+      <div className="divider" />
+    </div>
+  );
+}
+
+function BillReviewCard({ b, onDone }: { b: Bill; onDone: () => void }) {
+  const toast = useToast();
+  const photo = useBillPhoto(b.hasPhoto ? b.id : null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const isE = b.utility === "electric";
+  const used = b.mainPrev != null && b.mainCur != null ? r3(b.mainCur - b.mainPrev) : null;
+  const act = async (action: "approve" | "reject") => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.reviewBill(b.id, { action });
+      toast(action === "approve" ? "อนุมัติบิลแล้ว · ใส่ลงรอบบิลแล้ว" : "ปฏิเสธรูปบิลแล้ว");
+      onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const rows: [string, string][] = [
+    ["มิเตอร์หลัก", `${units(b.mainPrev)} → ${units(b.mainCur)} (ใช้ ${units(used)} ${isE ? "หน่วย" : "ลบ.ม."})`],
+    ["วันที่อ่าน", thaiDate(b.mainReadDate)],
+    ...(isE ? ([["ค่า Ft", b.ft != null ? `${b.ft} บาท/หน่วย` : "–"]] as [string, string][]) : []),
+    ["ยอดบิล", b.billTotal != null ? `${baht(b.billTotal)} บาท` : "–"],
+    ["กำหนดชำระ", thaiDate(b.dueDate)],
+  ];
+  return (
+    <div className="stack">
+      <div className="card alt row top">
+        {photo ? (
+          <a href={photo} target="_blank" rel="noreferrer"><img src={photo} alt="รูปบิลจากลูกบ้าน" className="photo-thumb" style={{ width: 96, height: 128, objectFit: "cover" }} /></a>
+        ) : (
+          <span className="photo-thumb"><Icon name="receipt" /></span>
+        )}
+        <div className="stack grow" style={{ gap: 4 }}>
+          <span className="xs" style={{ fontWeight: 600, color: isE ? "var(--primary)" : "var(--secondary)" }}>{isE ? "บิลค่าไฟ PEA" : "บิลค่าน้ำ กปภ."} · รอบ {monthLabel(b.month)}</span>
+          {rows.map(([k, v]) => (
+            <div key={k} className="row between small"><span className="muted">{k}</span><b className="num">{v}</b></div>
+          ))}
+          <span className="xs muted"><Icon name="home" size={12} /> ส่งโดยลูกบ้าน</span>
+        </div>
+      </div>
+      {used != null && used < 0 && <div className="card soft-tertiary small">เลขครั้งนี้น้อยกว่าครั้งก่อน ตรวจกับรูปบิลก่อน</div>}
+      <ErrorBox error={error} />
+      <BigButton label="อนุมัติบิลนี้" sub="ใส่เลขมิเตอร์หลักและยอดลงรอบบิล" onClick={() => act("approve")} disabled={busy} />
+      <div className="cols-2">
+        <a className="btn" href={`/bill/${b.utility}/${b.month}`}>เปิดหน้ากรอกบิล</a>
+        <button className="btn" onClick={() => act("reject")} disabled={busy}>ไม่ใช้รูปนี้</button>
       </div>
       <div className="divider" />
     </div>

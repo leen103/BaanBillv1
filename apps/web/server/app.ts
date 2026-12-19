@@ -1,9 +1,9 @@
 import { Hono, type Context, type Next } from "hono";
 import type { Me, Utility } from "@baanbill/core";
 import { authenticate, DEV_ACCOUNTS, devAuth, ownerEmails, type SessionUser } from "./auth";
-import { readMeter } from "./ai";
+import { readBill, readMeter } from "./ai";
 import { ConfigError, getDb, type Db, type Row } from "./db";
-import { applySubReading, ensurePeriod, getTariffs, openRound, ownerMonths, tenantMonths, toPeriod, toReading } from "./data";
+import { applyBill, applySubReading, ensurePeriod, getTariffs, nextMonthKey, openRound, ownerMonths, tenantMonths, toBill, toPeriod, toReading } from "./data";
 
 type AppEnv = { Variables: { user: SessionUser; db: Db } };
 const app = new Hono<AppEnv>().basePath("/api");
@@ -54,7 +54,7 @@ const requireOwner = async (c: Context<AppEnv>, next: Next) => {
   if (u.role !== "owner" || u.status !== "active") return bad(c, "สำหรับเจ้าของบ้านเท่านั้น", 403);
   await next();
 };
-for (const p of ["/months", "/rounds/*", "/readings", "/readings/*", "/photos/*", "/settings", "/periods/*", "/payments/*", "/users", "/users/*"]) {
+for (const p of ["/months", "/rounds/*", "/readings", "/readings/*", "/photos/*", "/settings", "/periods/*", "/payments/*", "/users", "/users/*", "/bills", "/bills/*", "/bill-photos/*"]) {
   app.use(p, requireActive);
 }
 
@@ -242,6 +242,130 @@ app.get("/photos/:readingId", async (c) => {
   );
   if (!row) return bad(c, "ไม่พบรูป", 404);
   if (u.role !== "owner" && String(row.taken_by) !== u.id) return bad(c, "ไม่มีสิทธิ์ดูรูปนี้", 403);
+  return new Response(new Uint8Array(row.data), { headers: { "content-type": row.mime, "cache-control": "private, max-age=86400" } });
+});
+
+// ---------- bills (รูปบิล PEA / กปภ.) ----------
+const BILL_SELECT = `select b.*, u.role as taker_role, u.email as taker_email from bills b join users u on u.id = b.taken_by`;
+
+/** เดือนของบิลถ้าไม่ได้ระบุ: รอบล่าสุดที่ยังไม่มีเลขมิเตอร์หลัก ไม่งั้นรอบถัดไป */
+async function defaultBillMonth(db: Db, utility: Utility): Promise<string> {
+  const [latest] = await db.q<{ month: string; main_cur: number | null }>("select month, main_cur from periods where utility = $1 order by month desc limit 1", [utility]);
+  if (!latest) return (await openRound(db, utility)).month;
+  return latest.main_cur == null ? String(latest.month) : nextMonthKey(String(latest.month));
+}
+
+type BillBody = { month?: string; mainPrev?: unknown; mainCur?: unknown; mainReadDate?: unknown; ft?: unknown; billTotal?: unknown; dueDate?: unknown };
+function billFields(b: BillBody) {
+  const num = (v: unknown) => (v == null || v === "" ? null : typeof v === "number" && Number.isFinite(v) ? v : NaN);
+  const date = (v: unknown) => (v == null || v === "" ? null : typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "bad");
+  const f = { mainPrev: num(b.mainPrev), mainCur: num(b.mainCur), mainReadDate: date(b.mainReadDate), ft: num(b.ft), billTotal: num(b.billTotal), dueDate: date(b.dueDate) };
+  const bad = Object.entries(f).find(([, v]) => (typeof v === "number" && Number.isNaN(v)) || v === "bad");
+  return bad ? { error: `${bad[0]} ไม่ถูกต้อง` } : { fields: f as { mainPrev: number | null; mainCur: number | null; mainReadDate: string | null; ft: number | null; billTotal: number | null; dueDate: string | null } };
+}
+
+app.get("/bills", async (c) => {
+  const u = c.get("user");
+  const where: string[] = [];
+  const binds: unknown[] = [];
+  const status = c.req.query("status");
+  const month = c.req.query("month");
+  if (u.role !== "owner") { binds.push(u.id); where.push(`(b.taken_by = $${binds.length} or b.status = 'approved')`); }
+  if (status) { binds.push(status); where.push(`b.status = $${binds.length}`); }
+  if (month) { binds.push(month); where.push(`b.month = $${binds.length}`); }
+  const rows = await c.get("db").q(`${BILL_SELECT} ${where.length ? "where " + where.join(" and ") : ""} order by b.created_at desc limit 100`, binds);
+  const list = rows.map(toBill);
+  if (u.role !== "owner") list.forEach((b) => delete b.takenByEmail);
+  return c.json(list);
+});
+
+/** อัปโหลดรูปบิล → AI อ่านค่า → ได้ร่าง (draft) ให้ผู้อัปโหลดตรวจ */
+app.post("/bills", async (c) => {
+  const u = c.get("user");
+  const db = c.get("db");
+  const form = await c.req.formData();
+  const utility = String(form.get("utility") ?? "");
+  if (!isUtility(utility)) return bad(c, "utility ไม่ถูกต้อง");
+  const photo = form.get("photo") as unknown as File | string | null;
+  if (!(photo instanceof File)) return bad(c, "ต้องแนบรูปบิล");
+  if (photo.size > MAX_PHOTO_BYTES) return bad(c, "รูปใหญ่เกิน 4 MB");
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(photo.type)) return bad(c, "รองรับเฉพาะรูป JPG PNG WEBP HEIC");
+  const bytes = new Uint8Array(await photo.arrayBuffer());
+  const [p] = await db.q<{ id: string }>("insert into photos (mime, data) values ($1, $2) returning id", [photo.type, Buffer.from(bytes)]);
+  const ai = await readBill(bytes, photo.type, utility);
+  const m = String(form.get("month") ?? "");
+  const month = isMonth(m) ? m : ai.month && isMonth(ai.month) ? ai.month : await defaultBillMonth(db, utility);
+  // บิลไม่ชัด / ไม่มี AI: เลขครั้งก่อนใช้เลขครั้งนี้ของรอบก่อนหน้า
+  if (ai.mainPrev == null) {
+    const [pp] = await db.q<{ main_cur: number }>("select main_cur from periods where utility = $1 and month < $2 and main_cur is not null order by month desc limit 1", [utility, month]);
+    if (pp) ai.mainPrev = Number(pp.main_cur);
+  }
+  const [row] = await db.q<{ id: string }>(
+    `insert into bills (utility, month, photo_id, main_prev, main_cur, main_read_date, ft, bill_total, due_date, ai, taken_by, status)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'draft') returning id`,
+    [utility, month, p.id, ai.mainPrev, ai.mainCur, ai.mainReadDate, ai.ft, ai.billTotal, ai.dueDate, JSON.stringify(ai), u.id],
+  );
+  const [full] = await db.q(`${BILL_SELECT} where b.id = $1`, [row.id]);
+  return c.json(toBill(full));
+});
+
+/** ผู้อัปโหลดยืนยันค่า: เจ้าของ → อนุมัติ + ใส่ลงรอบบิลทันที · ลูกบ้าน → รอเจ้าของตรวจ */
+app.patch("/bills/:id/confirm", async (c) => {
+  const u = c.get("user");
+  const db = c.get("db");
+  const body = await c.req.json<BillBody>();
+  const parsed = billFields(body);
+  if ("error" in parsed) return bad(c, parsed.error!);
+  const [row] = await db.q<Row>("select * from bills where id = $1", [c.req.param("id")]);
+  if (!row) return bad(c, "ไม่พบรายการ", 404);
+  if (String(row.taken_by) !== u.id) return bad(c, "แก้ได้เฉพาะรายการของตัวเอง", 403);
+  if (row.status !== "draft") return bad(c, "รายการนี้ส่งไปแล้ว");
+  const month = isMonth(body.month) ? body.month : String(row.month);
+  const f = parsed.fields!;
+  const status = u.role === "owner" ? "approved" : "pending";
+  await db.q(
+    `update bills set month = $2, main_prev = $3, main_cur = $4, main_read_date = $5, ft = $6, bill_total = $7, due_date = $8, status = $9,
+       reviewed_by = $10, reviewed_at = $11 where id = $1`,
+    [row.id, month, f.mainPrev, f.mainCur, f.mainReadDate, f.ft, f.billTotal, f.dueDate, status, u.role === "owner" ? u.id : null, u.role === "owner" ? new Date().toISOString() : null],
+  );
+  if (status === "approved") await applyBill(db, row.utility as Utility, month, f);
+  return c.json({ ok: true, status, month });
+});
+
+/** เจ้าของตรวจรูปบิลจากลูกบ้าน (แก้ค่าได้ก่อนอนุมัติ) */
+app.post("/bills/:id/review", requireOwner, async (c) => {
+  const u = c.get("user");
+  const db = c.get("db");
+  const body = await c.req.json<BillBody & { action: "approve" | "reject"; note?: string }>();
+  const [row] = await db.q<Row>("select * from bills where id = $1", [c.req.param("id")]);
+  if (!row) return bad(c, "ไม่พบรายการ", 404);
+  if (body.action === "reject") {
+    await db.q("update bills set status = 'rejected', reviewed_by = $2, reviewed_at = now(), review_note = $3 where id = $1", [row.id, u.id, body.note ?? null]);
+    return c.json({ ok: true, status: "rejected" });
+  }
+  if (body.action !== "approve") return bad(c, "action ไม่ถูกต้อง");
+  const has = ["mainPrev", "mainCur", "mainReadDate", "ft", "billTotal", "dueDate"].some((k) => k in body);
+  const parsed = has ? billFields(body) : { fields: { mainPrev: row.main_prev, mainCur: row.main_cur, mainReadDate: row.main_read_date, ft: row.ft, billTotal: row.bill_total, dueDate: row.due_date } as never };
+  if ("error" in parsed) return bad(c, parsed.error!);
+  const f = parsed.fields!;
+  const month = isMonth(body.month) ? body.month : String(row.month);
+  await db.q(
+    `update bills set month = $2, main_prev = $3, main_cur = $4, main_read_date = $5, ft = $6, bill_total = $7, due_date = $8,
+       status = 'approved', reviewed_by = $9, reviewed_at = now(), review_note = $10 where id = $1`,
+    [row.id, month, f.mainPrev, f.mainCur, f.mainReadDate, f.ft, f.billTotal, f.dueDate, u.id, body.note ?? null],
+  );
+  await applyBill(db, row.utility as Utility, month, f);
+  return c.json({ ok: true, status: "approved", month });
+});
+
+app.get("/bill-photos/:billId", async (c) => {
+  const u = c.get("user");
+  const [row] = await c.get("db").q<{ mime: string; data: Uint8Array; taken_by: string; status: string }>(
+    "select p.mime, p.data, b.taken_by, b.status from bills b join photos p on p.id = b.photo_id where b.id = $1",
+    [c.req.param("billId")],
+  );
+  if (!row) return bad(c, "ไม่พบรูป", 404);
+  if (u.role !== "owner" && String(row.taken_by) !== u.id && row.status !== "approved") return bad(c, "ไม่มีสิทธิ์ดูรูปนี้", 403);
   return new Response(new Uint8Array(row.data), { headers: { "content-type": row.mime, "cache-control": "private, max-age=86400" } });
 });
 

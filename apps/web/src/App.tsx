@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Nav } from "./components/Nav";
 import { Loading, ToastProvider } from "./components/ui";
+import { BillUploadPage } from "./pages/BillUpload";
 import { CapturePage } from "./pages/Capture";
 import { LoginPage, PendingPage, RolePage } from "./pages/Auth";
 import { SettingsPage } from "./pages/Settings";
@@ -50,6 +51,7 @@ function Gate() {
       <Routes>
         <Route path="/" element={owner ? <OwnerHome /> : <TenantHome />} />
         <Route path="/capture" element={<CapturePage />} />
+        <Route path="/bill-upload" element={<BillUploadPage />} />
         <Route path="/history" element={owner ? <OwnerHistory /> : <TenantHistory />} />
         <Route path="/bills" element={owner ? <OwnerBills /> : <TenantBills />} />
         <Route path="/settings" element={<SettingsPage />} />

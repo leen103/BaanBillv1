@@ -71,6 +71,7 @@ export interface OwnerMonth {
   tenantTotal: number | null;
   ownerTotal: number | null;
   payment: Payment | null;
+  bills?: MonthBills;
 }
 
 export interface TenantUtility {
@@ -92,4 +93,36 @@ export interface TenantMonth {
   total: number | null;
   dueDate: string | null;
   payment: Payment | null;
+  bills?: MonthBills;
+}
+
+/** ค่าที่อ่านจากบิล PEA / กปภ. (มิเตอร์หลัก + ยอดบิล) */
+export interface BillFields {
+  mainPrev: number | null;
+  mainCur: number | null;
+  mainReadDate: string | null;
+  ft: number | null;
+  billTotal: number | null;
+  dueDate: string | null;
+}
+export type BillStatus = "draft" | "pending" | "approved" | "rejected";
+
+/** รูปบิลที่เจ้าของหรือลูกบ้านอัปโหลด */
+export interface Bill extends BillFields {
+  id: string;
+  utility: Utility;
+  month: string;
+  ai: (BillFields & { month: string | null; confidence: "high" | "medium" | "low" | null; note: string | null }) | null;
+  hasPhoto: boolean;
+  takenByRole: Role;
+  takenByEmail?: string;
+  status: BillStatus;
+  reviewNote: string | null;
+  createdAt: string;
+}
+
+/** id รูปบิลที่อนุมัติแล้วของเดือนนั้น (ไว้เปิดดูรูป) */
+export interface MonthBills {
+  electric: string | null;
+  water: string | null;
 }

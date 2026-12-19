@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { baht, monthLabel, r2, thaiDate, units, type TenantMonth } from "@baanbill/core";
 import { api, copyText } from "../../api";
 import { UtilitySection } from "../../components/BillCards";
+import { BillPhotoButton } from "../../components/BillPhoto";
 import { BarChart } from "../../components/Charts";
 import { Icon } from "../../components/Icon";
 import { Blob, ErrorBox, IconBox, Loading, Pill, RoleChip, useAsync, useToast } from "../../components/ui";
@@ -132,6 +133,13 @@ export function TenantBills() {
         <span className="num" style={{ fontSize: 38, fontWeight: 700, color: "var(--primary)" }}>{baht(m.total)} <span className="small">บาท</span></span>
       </div>
       <TenantBillDetail m={m} />
+      {(m.bills?.electric || m.bills?.water) && (
+        <div className="cols-2">
+          <BillPhotoButton billId={m.bills?.electric} label="รูปบิลค่าไฟ" />
+          <BillPhotoButton billId={m.bills?.water} label="รูปบิลค่าน้ำ" />
+        </div>
+      )}
+      <Link className="btn block" to="/bill-upload"><Icon name="camera" size={16} /> ส่งรูปบิลให้เจ้าของ</Link>
       <button className="btn dark block" onClick={async () => (await copyText(baht(m.total).replace(/,/g, ""))) && toast(`คัดลอก ${baht(m.total)} แล้ว`)}>
         <Icon name="copy" size={18} /> คัดลอกยอด
       </button>

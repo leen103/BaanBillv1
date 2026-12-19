@@ -1,4 +1,7 @@
 import {
+  type Bill,
+  type BillFields,
+  type MonthBills,
   DEFAULT_TARIFFS,
   r2,
   splitElectric,
@@ -62,6 +65,56 @@ export function toReading(r: Row): Reading {
   };
 }
 
+export function toBill(r: Row): Bill {
+  let ai: Bill["ai"] = null;
+  try {
+    ai = r.ai == null ? null : ((typeof r.ai === "string" ? JSON.parse(r.ai) : r.ai) as Bill["ai"]);
+  } catch {
+    ai = null;
+  }
+  return {
+    id: String(r.id),
+    utility: r.utility as Utility,
+    month: String(r.month),
+    mainPrev: n(r.main_prev),
+    mainCur: n(r.main_cur),
+    mainReadDate: s(r.main_read_date),
+    ft: n(r.ft),
+    billTotal: n(r.bill_total),
+    dueDate: s(r.due_date),
+    ai,
+    hasPhoto: r.photo_id != null,
+    takenByRole: (r.taker_role as Bill["takenByRole"]) ?? "owner",
+    takenByEmail: s(r.taker_email) ?? undefined,
+    status: r.status as Bill["status"],
+    reviewNote: s(r.review_note),
+    createdAt: s(r.created_at) ?? "",
+  };
+}
+
+/** ใส่ค่าจากบิลที่อนุมัติแล้วลงรอบบิล (ค่าที่ว่างไม่ทับของเดิม) */
+export async function applyBill(db: Db, utility: Utility, month: string, f: BillFields) {
+  await ensurePeriod(db, utility, month);
+  await db.q(
+    `update periods set main_prev = coalesce($3, main_prev), main_cur = coalesce($4, main_cur), main_read_date = coalesce($5, main_read_date),
+       ft = coalesce($6, ft), bill_total = coalesce($7, bill_total), due_date = coalesce($8, due_date), updated_at = now()
+     where utility = $1 and month = $2`,
+    [utility, month, f.mainPrev, f.mainCur, f.mainReadDate, utility === "electric" ? f.ft : null, f.billTotal, f.dueDate],
+  );
+}
+
+/** รูปบิลล่าสุดที่อนุมัติแล้วของแต่ละเดือน */
+async function approvedBills(db: Db): Promise<Map<string, MonthBills>> {
+  const rows = await db.q("select id, utility, month from bills where status = 'approved' order by created_at");
+  const out = new Map<string, MonthBills>();
+  for (const r of rows) {
+    const m = out.get(String(r.month)) ?? { electric: null, water: null };
+    m[r.utility as Utility] = String(r.id);
+    out.set(String(r.month), m);
+  }
+  return out;
+}
+
 export async function getTariffs(db: Db): Promise<Tariffs> {
   const [row] = await db.q<{ value: string }>("select value from settings where key = 'tariffs'");
   if (!row) return DEFAULT_TARIFFS;
@@ -97,7 +150,12 @@ function paymentFor(month: string, due: number | null, row: Row | undefined): Pa
 
 /** สรุปทุกเดือนมุมมองเจ้าของ (เห็นทั้งสองฝ่าย) */
 export async function ownerMonths(db: Db): Promise<OwnerMonth[]> {
-  const [periodRows, paymentRows, t] = await Promise.all([db.q("select * from periods order by month"), db.q("select * from payments"), getTariffs(db)]);
+  const [periodRows, paymentRows, t, bills] = await Promise.all([
+    db.q("select * from periods order by month"),
+    db.q("select * from payments"),
+    getTariffs(db),
+    approvedBills(db),
+  ]);
   const periods = periodRows.map(toPeriod);
   const payments = new Map(paymentRows.map((r) => [String(r.month), r]));
   const months = [...new Set(periods.map((p) => p.month))].sort();
@@ -109,7 +167,7 @@ export async function ownerMonths(db: Db): Promise<OwnerMonth[]> {
     const parts = [se, sw].filter((x): x is Extract<SplitResult, { ok: true }> => !!x && x.ok);
     const tenantTotal = parts.length ? r2(parts.reduce((a, x) => a + x.tenant.total, 0)) : null;
     const ownerTotal = parts.length ? r2(parts.reduce((a, x) => a + x.owner.total, 0)) : null;
-    return { month, electric: { period: pe, split: se }, water: { period: pw, split: sw }, tenantTotal, ownerTotal, payment: paymentFor(month, tenantTotal, payments.get(month)) };
+    return { month, electric: { period: pe, split: se }, water: { period: pw, split: sw }, tenantTotal, ownerTotal, payment: paymentFor(month, tenantTotal, payments.get(month)), bills: bills.get(month) ?? { electric: null, water: null } };
   });
 }
 
@@ -137,6 +195,7 @@ export async function tenantMonths(db: Db): Promise<TenantMonth[]> {
     total: m.tenantTotal,
     dueDate: m.electric.period?.dueDate ?? m.water.period?.dueDate ?? null,
     payment: m.payment,
+    bills: m.bills,
   }));
 }
 
