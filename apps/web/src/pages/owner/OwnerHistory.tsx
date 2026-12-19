@@ -59,9 +59,10 @@ export function OwnerHistory() {
           const e = okSplit(m.electric.split);
           const w = okSplit(m.water.split);
           const pick = (s: typeof e, fallback: number | null | undefined) => {
-            // ป้ายบอกวิธีแบ่งของเดือนนั้น (ขึ้นทุกมุมมอง)
+            // ป้ายบอกวิธีแบ่งของเดือนนั้น (มุมมองลูกบ้าน / เจ้าของ)
             const tag = !s ? undefined : s.owner.special ? "ยอดตกลง" : s.owner.units == null ? "หารครึ่ง" : undefined;
-            if (who === "house") return { u: s?.totalUnits ?? null, b: s?.total ?? fallback ?? null, tag };
+            // มุมมองทั้งบ้าน = ตัวเลขตามบิลล้วน ๆ ไม่ต้องมีป้าย
+            if (who === "house") return { u: s?.totalUnits ?? null, b: s?.total ?? fallback ?? null, tag: undefined };
             const p = s?.[who];
             if (!s || !p) return { u: null, b: null, tag: undefined };
             return { u: p.units ?? (s.totalUnits / 2), b: p.total, tag };
