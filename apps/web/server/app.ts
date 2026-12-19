@@ -182,8 +182,10 @@ app.post("/readings", async (c) => {
     if (photo.size > MAX_PHOTO_BYTES) return bad(c, "รูปใหญ่เกิน 4 MB");
     if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(photo.type)) return bad(c, "รองรับเฉพาะรูป JPG PNG WEBP HEIC");
     const bytes = new Uint8Array(await photo.arrayBuffer());
+    const t0 = Date.now();
     const [p] = await db.q<{ id: string }>("insert into photos (mime, data) values ($1, $2) returning id", [photo.type, Buffer.from(bytes)]);
     photoId = p.id;
+    console.log(`reading: photo ${Math.round(bytes.length / 1024)}KB saved in ${Date.now() - t0}ms`);
     ai = await readMeter(bytes, photo.type, utility, round.prevSub);
   }
   const readDate = String(form.get("readDate") ?? "") || today();

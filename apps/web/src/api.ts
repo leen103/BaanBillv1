@@ -11,9 +11,15 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = { ...(await authHeaders()), ...((init?.headers as Record<string, string>) ?? {}) };
   const res = await fetch(`/api${path}`, { ...init, headers });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: { error?: string } | null = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // เซิร์ฟเวอร์ตอบเป็นข้อความธรรมดา (เช่น หมดเวลา 504) แทน JSON
+    throw new ApiError(res.status, res.status === 504 ? "ระบบตอบช้าเกินไป (หมดเวลา) — ลองใหม่ หรือกดกรอกเลขเอง" : `เซิร์ฟเวอร์มีปัญหา (${res.status}) — ลองใหม่อีกครั้ง`);
+  }
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `เกิดข้อผิดพลาด (${res.status})`);
-  return data as T;
+  return data as unknown as T;
 }
 const json = (method: string, body?: unknown): RequestInit => ({
   method,

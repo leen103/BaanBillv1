@@ -9,7 +9,7 @@ const RETRY = new Set([429, 500, 502, 503, 504]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** เรียก Gemini — ถ้าเซิร์ฟเวอร์ Google ยุ่ง (503/429) จะลองซ้ำ แล้วสลับไปโมเดลสำรอง */
 async function callGemini(key: string, prompt: string, image: Uint8Array, mime: string): Promise<{ text: string } | { status: number }> {
-  const models = [process.env.GEMINI_MODEL || "gemini-3.7-flash", ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-flash-latest,gemini-flash-lite-latest").split(",")]
+  const models = [process.env.GEMINI_MODEL || "gemini-flash-latest", ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.6-flash,gemini-3.5-flash-lite").split(",")]
     .map((m) => m.trim())
     .filter((m, i, a) => m && a.indexOf(m) === i);
   const body = JSON.stringify({
@@ -17,13 +17,25 @@ async function callGemini(key: string, prompt: string, image: Uint8Array, mime: 
     generationConfig: { responseMimeType: "application/json", temperature: 0 },
   });
   let last = 0;
+  const deadline = Date.now() + 45_000; // ทั้งหมดไม่เกิน 45 วิ (ฟังก์ชันตัดที่ 60 วิ)
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body,
-      });
+      const left = deadline - Date.now();
+      if (left < 3000) return { status: last || 504 };
+      let res: Response;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          body,
+          signal: AbortSignal.timeout(Math.min(20_000, left)),
+        });
+      } catch {
+        console.warn(`gemini ${model} -> timeout`);
+        last = 504;
+        break; // ตัวนี้ช้าเกิน → ลองโมเดลถัดไป
+      }
+      console.log(`gemini ${model} -> ${res.status} in ${Date.now() - (deadline - 45_000)}ms`);
       if (res.ok) {
         const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
         return { text: data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "" };
@@ -39,7 +51,9 @@ async function callGemini(key: string, prompt: string, image: Uint8Array, mime: 
 }
 
 const statusNote = (s: number) =>
-  s === 503 || s === 500 || s === 502 || s === 504
+  s === 504
+    ? "AI ตอบช้าเกินไป — ลองถ่ายใหม่ หรือกรอกเลขเอง"
+    : s === 503 || s === 500 || s === 502 || s === 504
     ? "เซิร์ฟเวอร์ AI ของ Google ยุ่งอยู่ (503) — ลองถ่ายใหม่อีกครั้ง หรือกรอกเลขเอง"
     : s === 429
       ? "ใช้ AI เกินโควต้าฟรีชั่วคราว (429) — รอสักครู่ หรือกรอกเลขเอง"
