@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { baht, monthLabel, units, type Bill, type BillFields, type Utility } from "@baanbill/core";
-import { api, compressImage } from "../api";
+import { api, ApiError, compressImage } from "../api";
 import { Icon } from "../components/Icon";
 import { BackButton, BigButton, ErrorBox, IconBox, Pill, useToast } from "../components/ui";
 import { CaptureSwitch } from "../components/CaptureSwitch";
@@ -37,28 +37,44 @@ export function BillUploadPage() {
   const [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // AI บอกว่ารูปไม่ตรงกับแท็บที่เลือก → เก็บรูปไว้ให้กดอ่านใหม่ได้ทันที
+  const [wrong, setWrong] = useState<{ kind: Utility | "other"; msg: string; blob: Blob; type: string } | null>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const upRef = useRef<HTMLInputElement>(null);
   const m = META[bill?.utility ?? utility];
 
-  const upload = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
+  const send = async (blob: Blob, type: string, u: Utility, force = false) => {
     setError(null);
+    setWrong(null);
     setBusy("กำลังอ่านค่าจากบิล…");
     try {
-      const blob = await compressImage(file, 1800);
       const fd = new FormData();
-      fd.set("utility", utility);
+      fd.set("utility", u);
+      if (force) fd.set("force", "1");
       if (params.get("month")) fd.set("month", params.get("month")!);
-      fd.set("photo", new File([blob], "bill.jpg", { type: blob.type || file.type }));
+      fd.set("photo", new File([blob], "bill.jpg", { type: blob.type || type }));
       const b = await api.uploadBill(fd);
       setBill(b);
       setForm(toForm(b));
       setPreview(URL.createObjectURL(blob));
     } catch (e) {
-      setError(e);
+      const k = e instanceof ApiError ? e.data?.wrongKind : null;
+      if (k === "electric" || k === "water" || k === "other") setWrong({ kind: k, msg: (e as ApiError).message, blob, type });
+      else setError(e);
     } finally {
+      setBusy(null);
+    }
+  };
+
+  const upload = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setBusy("กำลังอ่านค่าจากบิล…");
+    try {
+      const blob = await compressImage(file, 1800);
+      await send(blob, file.type, utility);
+    } catch (e) {
+      setError(e);
       setBusy(null);
     }
   };
@@ -181,7 +197,7 @@ export function BillUploadPage() {
           const x = META[u];
           const sel = utility === u;
           return (
-            <button key={u} className="card stack" onClick={() => setUtility(u)} aria-pressed={sel}
+            <button key={u} className="card stack" onClick={() => { setUtility(u); setWrong(null); }} aria-pressed={sel}
               style={{ textAlign: "left", background: x.soft, border: `${sel ? 2.5 : 1}px solid ${sel ? x.color : "transparent"}`, gap: 4 }}>
               <div className="row between">
                 <IconBox name={x.icon} bg={x.color} color="#fff" />
@@ -195,6 +211,18 @@ export function BillUploadPage() {
       </div>
       {isTenant && <div className="card soft-tertiary row top small"><Icon name="alert" size={18} /> บิลที่ลูกบ้านส่งจะให้เจ้าของตรวจก่อนคำนวณ</div>}
       <ErrorBox error={error} />
+      {wrong && !busy && (
+        <div className="card soft-tertiary stack" role="alert">
+          <div className="row top"><Icon name="alert" size={20} /> <b>{wrong.msg}</b></div>
+          {wrong.kind !== "other" && (
+            <BigButton label={`อ่านเป็น${META[wrong.kind].label}`} sub={`สลับไปแท็บ${META[wrong.kind].label}แล้วอ่านรูปเดิม`} icon={META[wrong.kind].icon}
+              onClick={() => { const k = wrong.kind as Utility; setUtility(k); send(wrong.blob, wrong.type, k); }} />
+          )}
+          <BigButton label={`ยืนยันว่าเป็น${META[utility].label}`} sub="AI ดูผิด — อ่านต่อเป็นบิลที่เลือกไว้" tone="light" icon="check"
+            onClick={() => send(wrong.blob, wrong.type, utility, true)} />
+          <BigButton label="ถ่ายใหม่" tone="light" icon="camera" onClick={() => { setWrong(null); camRef.current?.click(); }} />
+        </div>
+      )}
       {busy ? (
         <div className="card row"><div className="spinner" /> {busy}</div>
       ) : (

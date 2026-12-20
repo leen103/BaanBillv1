@@ -4,14 +4,14 @@ import { Icon, Logo, type IconName } from "./Icon";
 const TABS: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: "/", label: "หน้าหลัก", icon: "home", end: true },
   { to: "/history", label: "ประวัติ", icon: "clock" },
-  { to: "/bills", label: "บิล", icon: "receipt" },
+  { to: "/rent", label: "บิล", icon: "banknote" },
   { to: "/settings", label: "ตั้งค่า", icon: "settings" },
 ];
 
 /** เมนูลอยด้านล่าง (มือถือ) + แถบเมนูซ้าย (iPad / จอใหญ่) — ปุ่มกล้องสีดำตรงกลาง */
 export function Nav({ role }: { role: "owner" | "tenant" }) {
   const nav = useNavigate();
-  const tabs = TABS.map((t) => (t.to === "/bills" && role === "tenant" ? { ...t, label: "บิลของฉัน" } : t));
+  const tabs = TABS.map((t) => (t.to === "/rent" && role === "tenant" ? { ...t, label: "บิลของฉัน" } : t));
   const cam = (
     <button className="cam-btn" onClick={() => nav("/capture")} aria-label="ถ่ายบิล / มิเตอร์">
       <Icon name="camera" size={22} />

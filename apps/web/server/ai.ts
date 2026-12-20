@@ -104,9 +104,11 @@ export interface AiBill {
   dueDate: string | null;
   confidence: "high" | "medium" | "low" | null;
   note: string | null;
+  /** AI ดูว่ารูปเป็นบิลอะไรจริง ๆ — กันกรณีเลือกแท็บผิด (ส่งบิลไฟในแท็บน้ำ) */
+  kind?: "electric" | "water" | "other" | null;
 }
 
-const EMPTY_BILL: AiBill = { month: null, mainPrev: null, mainCur: null, mainReadDate: null, ft: null, billTotal: null, dueDate: null, confidence: null, note: null };
+const EMPTY_BILL: AiBill = { month: null, mainPrev: null, mainCur: null, mainReadDate: null, ft: null, billTotal: null, dueDate: null, confidence: null, note: null, kind: null };
 
 async function gemini(prompt: string, image: Uint8Array, mime: string): Promise<unknown | { error: string }> {
   const key = process.env.GEMINI_API_KEY;
@@ -133,21 +135,20 @@ const beMonth = (v: unknown) => {
  * ให้ Gemini อ่านบิลค่าไฟ PEA / ค่าน้ำ กปภ. — เป็นแค่ "ข้อเสนอ" คนต้องตรวจก่อนบันทึก
  */
 export async function readBill(image: Uint8Array, mime: string, utility: "electric" | "water"): Promise<AiBill> {
-  const kind =
-    utility === "electric"
-      ? "a Thai Provincial Electricity Authority (PEA / การไฟฟ้าส่วนภูมิภาค) electricity bill or receipt"
-      : "a Thai Provincial Waterworks Authority (PWA / การประปาส่วนภูมิภาค) water bill or receipt";
   const prompt = [
-    `This photo shows ${kind}.`,
-    "Extract these fields:",
+    "This photo should be a Thai utility bill or receipt. FIRST decide what it really is, from the logo and text, NOT from what the user expects:",
+    "kind: 'electric' if it is a Provincial Electricity Authority bill (PEA / การไฟฟ้าส่วนภูมิภาค / กฟภ., units kWh / หน่วย, has Ft);",
+    "'water' if it is a Provincial Waterworks Authority bill (PWA / การประปาส่วนภูมิภาค / กปภ., units ลูกบาศก์เมตร / ลบ.ม.);",
+    "'other' if it is neither (a meter, a transfer slip, anything else).",
+    "Then extract these fields from THIS document only (never invent values from another bill type):",
     "month: the billing month as Buddhist-era 'YYYY-MM' (e.g. ประจำเดือน ต.ค. 2569 → '2569-10');",
     "mainPrev: previous meter reading (เลขอ่านครั้งก่อน / จดครั้งก่อน); mainCur: current meter reading (เลขอ่านครั้งนี้ / จดครั้งหลัง);",
     "mainReadDate: date of the current meter reading (วันที่จดเลขอ่าน) as Gregorian 'YYYY-MM-DD';",
-    utility === "electric" ? "ft: the Ft rate per unit in baht (ค่า Ft ต่อหน่วย, e.g. 0.1623), not the Ft amount;" : "ft: null;",
+    "ft: for an electricity bill, the Ft rate per unit in baht (ค่า Ft ต่อหน่วย, e.g. 0.1623), not the Ft amount; null for water;",
     "billTotal: the total amount to pay in baht including VAT (รวมเงินที่ต้องชำระ);",
     "dueDate: payment due date (กำหนดชำระ / ชำระภายใน) as Gregorian 'YYYY-MM-DD'.",
     "Thai years are Buddhist era: subtract 543 for Gregorian dates. Use null for anything not visible.",
-    'Answer only JSON: {"month","mainPrev","mainCur","mainReadDate","ft","billTotal","dueDate","confidence":"high"|"medium"|"low","note":"short note in Thai"}',
+    'Answer only JSON: {"kind":"electric"|"water"|"other","month","mainPrev","mainCur","mainReadDate","ft","billTotal","dueDate","confidence":"high"|"medium"|"low","note":"short note in Thai"}',
   ].join(" ");
   const out = (await gemini(prompt, image, mime)) as Record<string, unknown>;
   if (!out || typeof out !== "object") return { ...EMPTY_BILL, note: "AI อ่านไม่สำเร็จ — กรอกเอง" };
@@ -163,5 +164,48 @@ export async function readBill(image: Uint8Array, mime: string, utility: "electr
     dueDate: isoDate(out.dueDate),
     confidence: c === "high" || c === "medium" || c === "low" ? c : null,
     note: typeof out.note === "string" ? out.note.slice(0, 200) : null,
+    kind: out.kind === "electric" || out.kind === "water" || out.kind === "other" ? out.kind : null,
+  };
+}
+
+export interface AiSlip {
+  isSlip: boolean | null;
+  amount: number | null;
+  date: string | null;
+  time: string | null;
+  receiverName: string | null;
+  receiverAccount: string | null;
+  /** ชื่อผู้รับตรงกับชื่อบัญชีเจ้าของไหม (AI เทียบ เพราะชื่อในสลิปมักย่อ / ปิดบางส่วน) */
+  nameMatch: boolean | null;
+  note: string | null;
+}
+
+/** อ่านสลิปโอนเงิน (แอปธนาคารไทย) — เป็นแค่ตัวช่วยเช็ค เจ้าของยังต้องกดยืนยันเอง */
+export async function readSlip(image: Uint8Array, mime: string, expectedName: string | null): Promise<AiSlip> {
+  const empty: AiSlip = { isSlip: null, amount: null, date: null, time: null, receiverName: null, receiverAccount: null, nameMatch: null, note: null };
+  const prompt = [
+    "This photo should be a Thai bank transfer slip (e-slip from a mobile banking app, PromptPay or account transfer).",
+    "isSlip: true if it is a completed transfer slip, false otherwise.",
+    "amount: transferred amount in baht (number); date: transfer date as Gregorian 'YYYY-MM-DD' (Thai years are Buddhist era: subtract 543);",
+    "time: 'HH:MM'; receiverName: the RECEIVER (ไปยัง / ผู้รับ / To) name exactly as printed; receiverAccount: receiver account or PromptPay id as printed (may be masked).",
+    expectedName
+      ? `nameMatch: true if the receiver name plausibly matches "${expectedName}" (slips often abbreviate or mask names, titles like นาย/นาง/น.ส. may differ), false if it is clearly someone else, null if unreadable.`
+      : "nameMatch: null.",
+    "Use null for anything not visible.",
+    'Answer only JSON: {"isSlip","amount","date","time","receiverName","receiverAccount","nameMatch","note":"short note in Thai"}',
+  ].join(" ");
+  const out = (await gemini(prompt, image, mime)) as Record<string, unknown>;
+  if (!out || typeof out !== "object") return { ...empty, note: "AI อ่านสลิปไม่สำเร็จ" };
+  if ("error" in out) return { ...empty, note: String(out.error) };
+  const str = (v: unknown, max = 80) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  return {
+    isSlip: typeof out.isSlip === "boolean" ? out.isSlip : null,
+    amount: num(out.amount),
+    date: isoDate(out.date),
+    time: typeof out.time === "string" && /^\d{1,2}:\d{2}/.test(out.time) ? out.time.slice(0, 5) : null,
+    receiverName: str(out.receiverName),
+    receiverAccount: str(out.receiverAccount, 40),
+    nameMatch: typeof out.nameMatch === "boolean" ? out.nameMatch : null,
+    note: str(out.note, 200),
   };
 }

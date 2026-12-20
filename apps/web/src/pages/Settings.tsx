@@ -6,6 +6,7 @@ import { signOut } from "../supabase";
 import { Icon } from "../components/Icon";
 import { BigButton, ErrorBox, Loading, Pill, RoleChip, useAsync, useToast } from "../components/ui";
 import { useSession } from "../session";
+import { PromptPaySettings } from "./rent/PromptPaySettings";
 
 /** หน้า 14 · อัตราและค่าคงที่ + จัดการลูกบ้าน + บัญชี */
 export function SettingsPage() {
@@ -28,6 +29,7 @@ export function SettingsPage() {
           <div className="xs muted">เข้าสู่ระบบด้วย Google · บทบาท {isOwner ? "เจ้าของบ้าน" : "ลูกบ้าน"}</div>
         </div>
       </div>
+      {isOwner && <PromptPaySettings />}
       {isOwner && <Users />}
       <Rates editable={isOwner} />
       <div className="cols-2">

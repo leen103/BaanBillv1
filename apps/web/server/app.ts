@@ -4,6 +4,7 @@ import { monthLabel } from "@baanbill/core";
 import { authenticate, DEV_ACCOUNTS, devAuth, ownerEmails, type SessionUser } from "./auth";
 import { readBill, readMeter, type AiBill } from "./ai";
 import { ConfigError, getDb, type Db, type Row } from "./db";
+import { registerRent } from "./rent";
 import { applyBill, applySubReading, ensurePeriod, getTariffs, nextMonthKey, openRound, ownerMonths, tenantMonths, toBill, toPeriod, toReading } from "./data";
 
 type AppEnv = { Variables: { user: SessionUser; db: Db } };
@@ -330,6 +331,18 @@ app.post("/bills", async (c) => {
     const [p] = await db.q<{ id: string }>("insert into photos (mime, data) values ($1, $2) returning id", [photo.type, Buffer.from(bytes)]);
     photoId = p.id;
     ai = await readBill(bytes, photo.type, utility);
+    // เลือกแท็บบิลไฟ แต่รูปเป็นบิลน้ำ (หรือกลับกัน) → ไม่บันทึก ให้ผู้ใช้เลือกใหม่ · force=1 = ผู้ใช้ยืนยันแล้วว่าถูก
+    const wrongKind = (ai.kind === "electric" || ai.kind === "water") && ai.kind !== utility;
+    if ((wrongKind || ai.kind === "other") && form.get("force") !== "1") {
+      await db.q("delete from photos where id = $1", [photoId]);
+      const name = (k: string) => (k === "electric" ? "บิลค่าไฟ" : "บิลค่าน้ำ");
+      return c.json(
+        wrongKind
+          ? { error: `รูปนี้ดูเหมือน${name(ai.kind!)} แต่เลือก${name(utility)}ไว้`, wrongKind: ai.kind }
+          : { error: `รูปนี้ไม่เหมือน${name(utility)} — ลองถ่ายใหม่ให้เห็นทั้งใบ`, wrongKind: "other" },
+        422,
+      );
+    }
   }
   const m = String(form.get("month") ?? "");
   const month = isMonth(m) ? m : ai.month && isMonth(ai.month) ? ai.month : await defaultBillMonth(db, utility);
@@ -447,6 +460,8 @@ app.put("/settings", requireOwner, async (c) => {
   await c.get("db").q("insert into settings (key, value) values ('tariffs', $1) on conflict (key) do update set value = excluded.value", [JSON.stringify(body.tariffs)]);
   return c.json({ ok: true });
 });
+
+registerRent(app, { requireActive, requireOwner });
 
 app.all("*", (c) => bad(c, "not found", 404));
 

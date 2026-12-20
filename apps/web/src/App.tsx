@@ -6,12 +6,15 @@ import { BillUploadPage } from "./pages/BillUpload";
 import { CapturePage } from "./pages/Capture";
 import { LoginPage, PendingPage, RolePage } from "./pages/Auth";
 import { SettingsPage } from "./pages/Settings";
+import { RentBillPage } from "./pages/rent/RentBillPage";
+import { OwnerRentHome, TenantRentHome } from "./pages/rent/RentHome";
+import { RentRatesPage } from "./pages/rent/RentRatesPage";
+import { SlipPage } from "./pages/rent/SlipPage";
 import { BillEntry } from "./pages/owner/BillEntry";
 import { OwnerBills } from "./pages/owner/Bills";
 import { OwnerHistory } from "./pages/owner/OwnerHistory";
-import { OwnerHome } from "./pages/owner/OwnerHome";
 import { ReviewPage } from "./pages/owner/Review";
-import { TenantBills, TenantHistory, TenantHome } from "./pages/tenant/Tenant";
+import { TenantBills, TenantHistory } from "./pages/tenant/Tenant";
 import { SessionProvider, useSession } from "./session";
 
 function Shell({ role, children }: { role: "owner" | "tenant"; children: ReactNode }) {
@@ -49,7 +52,9 @@ function Gate() {
   return (
     <Shell role={me.role}>
       <Routes>
-        <Route path="/" element={owner ? <OwnerHome /> : <TenantHome />} />
+        <Route path="/" element={owner ? <OwnerRentHome /> : <TenantRentHome />} />
+        <Route path="/rent" element={<RentBillPage />} />
+        <Route path="/rent/slip" element={<SlipPage />} />
         <Route path="/capture" element={<CapturePage />} />
         <Route path="/bill-upload" element={<BillUploadPage />} />
         <Route path="/history" element={owner ? <OwnerHistory /> : <TenantHistory />} />
@@ -58,6 +63,7 @@ function Gate() {
         <Route path="/role" element={<RolePage />} />
         {owner && <Route path="/bill/:utility/:month" element={<BillEntry />} />}
         {owner && <Route path="/review" element={<ReviewPage />} />}
+        {owner && <Route path="/rent/rates" element={<RentRatesPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>

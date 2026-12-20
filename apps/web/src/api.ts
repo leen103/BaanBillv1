@@ -1,8 +1,8 @@
-import type { Bill, BillFields, Me, OwnerMonth, Period, Reading, Tariffs, TenantMonth, Utility } from "@baanbill/core";
+import type { Bill, BillFields, Me, OwnerMonth, Period, Reading, RentBill, RentRate, RentSlip, Tariffs, TenantMonth, Utility } from "@baanbill/core";
 import { authHeaders } from "./supabase";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public data: Record<string, unknown> | null = null) {
     super(message);
   }
 }
@@ -11,14 +11,14 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = { ...(await authHeaders()), ...((init?.headers as Record<string, string>) ?? {}) };
   const res = await fetch(`/api${path}`, { ...init, headers });
   const text = await res.text();
-  let data: { error?: string } | null = null;
+  let data: ({ error?: string } & Record<string, unknown>) | null = null;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
     // เซิร์ฟเวอร์ตอบเป็นข้อความธรรมดา (เช่น หมดเวลา 504) แทน JSON
     throw new ApiError(res.status, res.status === 504 ? "ระบบตอบช้าเกินไป (หมดเวลา) — ลองใหม่ หรือกดกรอกเลขเอง" : `เซิร์ฟเวอร์มีปัญหา (${res.status}) — ลองใหม่อีกครั้ง`);
   }
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? `เกิดข้อผิดพลาด (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? `เกิดข้อผิดพลาด (${res.status})`, data);
   return data as unknown as T;
 }
 const json = (method: string, body?: unknown): RequestInit => ({
@@ -31,6 +31,17 @@ export interface OpenRound {
   month: string;
   prevSub: number | null;
   prevSubDate: string | null;
+}
+export interface RentQr {
+  payload: string;
+  amount: number;
+  name: string;
+  houses?: string[];
+  month?: string;
+}
+export interface RentSettings {
+  promptpay: { type: "phone" | "id"; id: string; name: string } | null;
+  dueDay: number;
 }
 export interface UserRow {
   id: string;
@@ -76,6 +87,25 @@ export const api = {
   undoPayment: (month: string, utility?: Utility) => req<{ ok: true }>(`/payments/${month}${utility ? `?utility=${utility}` : ""}`, json("DELETE")),
   settings: () => req<{ tariffs: Tariffs }>("/settings"),
   saveSettings: (tariffs: Tariffs) => req<{ ok: true }>("/settings", json("PUT", { tariffs })),
+  rent: (month?: string) => req<RentBill>(month ? `/rent/${month}` : "/rent"),
+  rentQr: (month: string, houses: string[]) => req<RentQr>(`/rent/${month}/qr?houses=${encodeURIComponent(houses.join(","))}`),
+  uploadSlip: (month: string, form: FormData) => req<{ slip: RentSlip; expected: number; note: string | null }>(`/rent/${month}/slips`, { method: "POST", body: form }),
+  submitSlip: (id: string) => req<{ ok: true }>(`/rent/slips/${id}/submit`, json("POST")),
+  deleteSlip: (id: string) => req<{ ok: true }>(`/rent/slips/${id}`, json("DELETE")),
+  rejectSlip: (id: string) => req<{ ok: true }>(`/rent/slips/${id}/reject`, json("POST")),
+  slipPhotoBlobUrl: async (id: string) => {
+    const res = await fetch(`/api/rent-slip-photos/${id}`, { headers: await authHeaders() });
+    if (!res.ok) throw new ApiError(res.status, "โหลดรูปไม่สำเร็จ");
+    return URL.createObjectURL(await res.blob());
+  },
+  confirmRent: (month: string, houses: string[], date: string) => req<{ ok: true }>(`/rent/${month}/confirm`, json("POST", { houses, date })),
+  undoRent: (month: string, houses: string[]) => req<{ ok: true }>(`/rent/${month}/confirm?houses=${encodeURIComponent(houses.join(","))}`, json("DELETE")),
+  rentRates: () => req<RentRate[]>("/rent-rates"),
+  saveRentRate: (body: { house: string; fromMonth: string; amount: number; notify: boolean }) => req<RentRate[]>("/rent-rates", json("POST", body)),
+  deleteRentRate: (id: string) => req<RentRate[]>(`/rent-rates/${id}`, json("DELETE")),
+  rentSettings: () => req<RentSettings>("/settings/rent"),
+  saveRentSettings: (body: Partial<RentSettings>) => req<RentSettings>("/settings/rent", json("PUT", body)),
+  testQr: () => req<RentQr>("/settings/rent/test-qr"),
   users: () => req<UserRow[]>("/users"),
   setUserStatus: (id: string, status: "active" | "pending") => req<{ ok: true }>(`/users/${id}`, json("PATCH", { status })),
   revokeUser: (id: string) => req<{ ok: true }>(`/users/${id}`, json("DELETE")),
