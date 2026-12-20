@@ -31,6 +31,7 @@ export function RentBillPage() {
   const [qr, setQr] = useState<RentQr | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [undo, setUndo] = useState(false);
+  const [confirming, setConfirming] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
 
@@ -47,18 +48,7 @@ export function RentBillPage() {
       setErr(e);
     }
   };
-  const confirm = async (houses: string[]) => {
-    setBusy(true);
-    try {
-      await api.confirmRent(b.month, houses, todayISO());
-      toast(`ยืนยันรับเงิน ${houses.join(" + ")} แล้ว`);
-      reload();
-    } catch (e) {
-      setErr(e);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const confirm = (houses: string[]) => setConfirming(houses);
   const slipTo = `/rent/slip?month=${b.month}&houses=${encodeURIComponent(sel.join(","))}`;
   const paidAll = b.houses.every((h) => h.status === "paid");
   const unpaidLeft = b.houses.filter((h) => h.status !== "paid");
@@ -129,7 +119,7 @@ export function RentBillPage() {
 
       {owner && (
         <div className="stack">
-          {unpaidLeft.length > 0 && unpaidLeft.every((h) => h.net != null && h.status === "unpaid") && (
+          {unpaidLeft.length > 1 && unpaidLeft.every((h) => h.status === "unpaid") && (
             <button className="btn success block" disabled={busy} onClick={() => confirm(unpaidLeft.map((h) => h.house))}>
               <Icon name="check" size={18} /> ยืนยันรับเงินทั้งหมด (เช็คในแอปธนาคารแล้ว)
             </button>
@@ -144,6 +134,7 @@ export function RentBillPage() {
       <QrSheet open={qrOpen} onClose={() => setQrOpen(false)} qr={qr} caption={`ค่าเช่า ${monthLabel(b.month)} · ${sel.join(" + ")}`}
         chips={<div className="row wrap">{b.houses.filter((h) => sel.includes(h.house)).map((h) => <span key={h.house} className="pill ok">{h.house} · {baht(h.net)}</span>)}</div>}
         footer={<button className="btn dark block big" onClick={() => nav(slipTo)}>โอนแล้ว · แนบสลิปเลย</button>} />
+      {confirming && <ConfirmRent b={b} houses={confirming} onClose={() => setConfirming(null)} onDone={(m) => { setConfirming(null); toast(m); reload(); }} />}
       <UndoRent open={undo} b={b} onClose={() => setUndo(false)} onDone={() => { setUndo(false); reload(); }} />
     </div>
   );
@@ -183,8 +174,8 @@ function HouseRow({ h, owner, picked, canPick, onPick, onConfirm, onReject, busy
           <button className="btn" disabled={busy} onClick={() => h.slip && onReject(h.slip.id)}>ตีกลับสลิป</button>
         </div>
       )}
-      {owner && h.status === "unpaid" && h.net != null && (
-        <button className="btn ghost small-btn" disabled={busy} onClick={onConfirm}><Icon name="check" size={16} /> ยืนยันรับเงินบ้านนี้ (ไม่มีสลิป)</button>
+      {owner && h.status === "unpaid" && (h.net != null || h.rent != null) && (
+        <button className="btn ghost small-btn" disabled={busy} onClick={onConfirm}><Icon name="check" size={16} /> ยืนยันรับเงินบ้านนี้ (ไม่มีสลิป / ย้อนหลัง)</button>
       )}
     </div>
   );
@@ -216,6 +207,53 @@ function SlipBox({ slip, owner }: { slip: RentSlip; owner: boolean }) {
         <button className="btn block" onClick={() => setBig(false)}>ปิด</button>
       </Sheet>
     </div>
+  );
+}
+
+/** เจ้าของยืนยันรับเงิน · แก้ยอดและวันที่ได้ (บันทึกย้อนหลัง / เดือนที่ไม่มีบิลน้ำไฟในแอป) */
+function ConfirmRent({ b, houses, onClose, onDone }: { b: RentBill; houses: string[]; onClose: () => void; onDone: (msg: string) => void }) {
+  const list = b.houses.filter((h) => houses.includes(h.house));
+  const slipDate = list.find((h) => h.slip?.transferDate)?.slip?.transferDate ?? null;
+  const today = todayISO();
+  const [date, setDate] = useState(slipDate ?? (b.dueDate < today ? b.dueDate : today));
+  const [amt, setAmt] = useState<Record<string, string>>(() => Object.fromEntries(list.map((h) => [h.house, h.net != null ? h.net.toFixed(2) : ""])));
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const nums = Object.fromEntries(Object.entries(amt).map(([k, v]) => [k, Number(v.replace(/,/g, ""))]));
+  const valid = list.every((h) => Number.isFinite(nums[h.house]) && nums[h.house] > 0) && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.confirmRent(b.month, houses, date, nums);
+      onDone(`ยืนยันรับเงิน ${houses.join(" + ")} แล้ว`);
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet open onClose={onClose} label="ยืนยันรับเงินค่าเช่า">
+      <h2 className="h2">ยืนยันรับเงิน · {monthLabel(b.month, true)}</h2>
+      <p className="small muted">เช็คในแอปธนาคารว่าเงินเข้าแล้ว · แก้ยอดได้ถ้าได้รับไม่ตรง หรือบันทึกย้อนหลัง</p>
+      {list.map((h) => (
+        <div key={h.house} className="field">
+          <label htmlFor={`amt-${h.house}`}>บ้าน {h.house} · ยอดที่ได้รับ (บาท)</label>
+          <input id={`amt-${h.house}`} className="input num" inputMode="decimal" value={amt[h.house]} placeholder={h.net == null ? "ไม่มีบิลน้ำไฟในแอป · ใส่ยอดเอง" : ""}
+            onChange={(e) => setAmt((a) => ({ ...a, [h.house]: e.target.value }))} />
+          {h.net != null && Math.abs((nums[h.house] ?? 0) - h.net) >= 0.01 && <span className="xs" style={{ color: "var(--primary)" }}>ไม่ตรงกับบิล ({baht(h.net)})</span>}
+          {h.net == null && h.rent != null && <span className="xs muted">ค่าเช่า {baht(h.rent)}{h.deductUtilities ? " ก่อนหักน้ำไฟ" : ""}</span>}
+        </div>
+      ))}
+      <div className="field">
+        <label htmlFor="rent-date">วันที่ได้รับเงิน</label>
+        <input id="rent-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
+      </div>
+      <ErrorBox error={err} />
+      <button className="btn success block big" disabled={!valid || busy} onClick={save}><Icon name="check" size={18} /> ยืนยันรับเงิน</button>
+      <button className="btn block" onClick={onClose}>ยกเลิก</button>
+    </Sheet>
   );
 }
 

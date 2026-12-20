@@ -57,7 +57,7 @@ const SCHEMA = [
   "alter table rent_slips enable row level security",
   "alter table rent_payments enable row level security",
   `insert into rent_rates (house, from_month, amount)
-   select v.house, v.from_month, v.amount from (values ('26/147', '2570-01', 18000), ('26/148', '2570-01', 15000)) as v(house, from_month, amount)
+   select v.house, v.from_month, v.amount from (values ('26/147', '2569-08', 16000), ('26/147', '2570-01', 18000), ('26/148', '2566-08', 13000), ('26/148', '2567-08', 14000), ('26/148', '2568-08', 15000)) as v(house, from_month, amount)
    where not exists (select 1 from rent_rates)`,
 ];
 let schemaReady: Promise<void> | null = null;
@@ -77,10 +77,12 @@ export function ensureRentSchema(db: Db): Promise<void> {
 export interface RentSettings {
   promptpay: { type: PromptPayType; id: string; name: string } | null;
   dueDay: number;
+  /** เริ่มออกบิลค่าเช่าในแอปตั้งแต่รอบนี้ (อัตราก่อนหน้าเก็บไว้เป็นประวัติ) */
+  startMonth: string;
 }
 async function rentSettings(db: Db): Promise<RentSettings> {
   const [row] = await db.q<{ value: string }>("select value from settings where key = 'rent'");
-  const base: RentSettings = { promptpay: null, dueDay: 5 };
+  const base: RentSettings = { promptpay: null, dueDay: 5, startMonth: "2569-08" };
   if (!row) return base;
   try {
     return { ...base, ...(JSON.parse(row.value) as Partial<RentSettings>) };
@@ -161,7 +163,8 @@ export async function rentBill(db: Db, month: string): Promise<RentBill> {
   const paid = r2(houses.reduce((a, h) => a + (h.received?.amount ?? 0), 0));
 
   const now = currentMonth(new Date(Date.now() + 7 * 3600_000));
-  const first = [def, ...rates.map((r) => r.fromMonth)].sort()[0];
+  const firstRate = [def, ...rates.map((r) => r.fromMonth)].sort()[0];
+  const first = firstRate < settings.startMonth ? (settings.startMonth < def ? settings.startMonth : def) : firstRate;
   const last = [def, now].sort().reverse()[0];
   const list: string[] = [];
   for (let m = first; m <= last && list.length < 240; m = nextMonth(m)) list.push(m);
@@ -356,7 +359,7 @@ export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requi
     const db = c.get("db");
     const u = c.get("user");
     const month = c.req.param("month");
-    const body = await c.req.json<{ houses?: unknown; date?: unknown; slipId?: unknown }>();
+    const body = await c.req.json<{ houses?: unknown; date?: unknown; slipId?: unknown; amounts?: Record<string, unknown> }>();
     const houses = pickHouses(body.houses);
     if (!isMonth(month) || !houses) return bad(c, "เลือกบ้านก่อน");
     const date = isDate(body.date) ? body.date : thaiToday();
@@ -364,12 +367,16 @@ export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requi
     for (const id of houses) {
       const h = bill.houses.find((x) => x.house === id)!;
       if (h.status === "paid") continue;
-      if (h.net == null) return bad(c, `บ้าน ${id} ยังคิดยอดไม่ได้`, 409);
+      // เจ้าของใส่ยอดที่ได้รับจริงได้ (เช่น บันทึกย้อนหลัง หรือเดือนที่ไม่มีบิลน้ำไฟในแอป)
+      const given = body.amounts?.[id];
+      const amount = given == null || given === "" ? h.net : Number(given);
+      if (amount == null) return bad(c, `บ้าน ${id} ยังคิดยอดไม่ได้ · ใส่ยอดที่ได้รับเอง`, 409);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return bad(c, `ยอดบ้าน ${id} ไม่ถูกต้อง`);
       const slipId = typeof body.slipId === "string" ? body.slipId : h.slip?.id ?? null;
       await db.q(
         `insert into rent_payments (month, house, amount, received_date, slip_id, confirmed_by) values ($1, $2, $3, $4, $5, $6)
          on conflict (month, house) do update set amount = excluded.amount, received_date = excluded.received_date, slip_id = excluded.slip_id, confirmed_by = excluded.confirmed_by, confirmed_at = now()`,
-        [month, id, h.net, date, slipId, u.id],
+        [month, id, r2(amount), date, slipId, u.id],
       );
     }
     // สลิปที่ทุกหลังในสลิปยืนยันแล้ว → อนุมัติ
@@ -442,7 +449,7 @@ export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requi
     }
     const dueDay = b.dueDay === undefined ? cur.dueDay : Number(b.dueDay);
     if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) return bad(c, "วันครบกำหนดต้องเป็น 1–28");
-    const next: RentSettings = { promptpay, dueDay };
+    const next: RentSettings = { promptpay, dueDay, startMonth: cur.startMonth };
     await db.q("insert into settings (key, value) values ('rent', $1) on conflict (key) do update set value = excluded.value", [JSON.stringify(next)]);
     return c.json(next);
   });

@@ -42,6 +42,7 @@ export interface RentQr {
 export interface RentSettings {
   promptpay: { type: "phone" | "id"; id: string; name: string } | null;
   dueDay: number;
+  startMonth?: string;
 }
 export interface UserRow {
   id: string;
@@ -98,7 +99,7 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, "โหลดรูปไม่สำเร็จ");
     return URL.createObjectURL(await res.blob());
   },
-  confirmRent: (month: string, houses: string[], date: string) => req<{ ok: true }>(`/rent/${month}/confirm`, json("POST", { houses, date })),
+  confirmRent: (month: string, houses: string[], date: string, amounts?: Record<string, number>) => req<{ ok: true }>(`/rent/${month}/confirm`, json("POST", { houses, date, amounts })),
   undoRent: (month: string, houses: string[]) => req<{ ok: true }>(`/rent/${month}/confirm?houses=${encodeURIComponent(houses.join(","))}`, json("DELETE")),
   rentRates: () => req<RentRate[]>("/rent-rates"),
   saveRentRate: (body: { house: string; fromMonth: string; amount: number; notify: boolean }) => req<RentRate[]>("/rent-rates", json("POST", body)),

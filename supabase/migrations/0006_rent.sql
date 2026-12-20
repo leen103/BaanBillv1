@@ -46,5 +46,5 @@ alter table rent_payments enable row level security;
 
 -- อัตราเริ่มต้น (เจ้าของแก้ได้ในแอป)
 insert into rent_rates (house, from_month, amount)
-select v.house, v.from_month, v.amount from (values ('26/147', '2570-01', 18000), ('26/148', '2570-01', 15000)) as v(house, from_month, amount)
+select v.house, v.from_month, v.amount from (values ('26/147', '2569-08', 16000), ('26/147', '2570-01', 18000), ('26/148', '2566-08', 13000), ('26/148', '2567-08', 14000), ('26/148', '2568-08', 15000)) as v(house, from_month, amount)
 where not exists (select 1 from rent_rates);
