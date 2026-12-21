@@ -127,15 +127,19 @@ function dueDateOf(month: string, dueDay: number): string {
   return `${y - 543}-${String(m).padStart(2, "0")}-${String(Math.min(Math.max(dueDay, 1), 28)).padStart(2, "0")}`;
 }
 
-export async function rentBill(db: Db, month: string): Promise<RentBill> {
-  const [rates, months, settings, payRows, slipRows, def] = await Promise.all([
-    loadRates(db),
-    ownerMonths(db),
-    rentSettings(db),
-    db.q("select * from rent_payments where month = $1", [month]),
-    db.q(`${SLIP_SELECT} where s.month = $1 and s.status in ('pending', 'approved') order by s.created_at desc`, [month]),
-    defaultRentMonth(db),
-  ]);
+type Pre = { rates: RentRate[]; months: Awaited<ReturnType<typeof ownerMonths>>; settings: RentSettings; def: string; payRows: Row[]; slipRows: Row[] };
+
+export async function rentBill(db: Db, month: string, pre?: Pre): Promise<RentBill> {
+  const [rates, months, settings, payRows, slipRows, def] = pre
+    ? [pre.rates, pre.months, pre.settings, pre.payRows.filter((r) => r.month === month), pre.slipRows.filter((r) => r.month === month), pre.def]
+    : await Promise.all([
+        loadRates(db),
+        ownerMonths(db),
+        rentSettings(db),
+        db.q("select * from rent_payments where month = $1", [month]),
+        db.q(`${SLIP_SELECT} where s.month = $1 and s.status in ('pending', 'approved') order by s.created_at desc`, [month]),
+        defaultRentMonth(db),
+      ]);
   const um = months.find((m) => m.month === prevMonth(month));
   const own = (x: { split: unknown } | undefined) => {
     const sp = x?.split as { ok: boolean; owner: { total: number } } | null | undefined;
@@ -194,6 +198,25 @@ export async function rentBill(db: Db, month: string): Promise<RentBill> {
   };
 }
 
+/** ประวัติค่าเช่าทั้งปี (พ.ศ.) · โหลดข้อมูลร่วมครั้งเดียวแล้วคิดทีละเดือน */
+export async function rentYear(db: Db, year: number): Promise<{ year: number; years: number[]; months: RentBill[] }> {
+  const like = `${year}-%`;
+  const [rates, months, settings, payRows, slipRows, def] = await Promise.all([
+    loadRates(db),
+    ownerMonths(db),
+    rentSettings(db),
+    db.q("select * from rent_payments where month like $1", [like]),
+    db.q(`${SLIP_SELECT} where s.month like $1 and s.status in ('pending', 'approved') order by s.created_at desc`, [like]),
+    defaultRentMonth(db),
+  ]);
+  const pre: Pre = { rates, months, settings, def, payRows, slipRows };
+  const probe = await rentBill(db, def, pre);
+  const years = [...new Set(probe.months.map((m) => Number(m.slice(0, 4))))].sort();
+  const inYear = probe.months.filter((m) => m.startsWith(`${year}-`));
+  const bills = await Promise.all(inYear.map((m) => rentBill(db, m, pre)));
+  return { year, years, months: bills.filter((b) => b.houses.some((h) => h.rent != null)) };
+}
+
 function pickHouses(raw: unknown): HouseId[] | null {
   const list = (Array.isArray(raw) ? raw : String(raw ?? "").split(",")).map((x) => String(x).trim()).filter(Boolean);
   if (!list.length || !list.every(isHouse)) return null;
@@ -219,7 +242,7 @@ const thaiMonth = (m: string) => {
 // ---------- routes ----------
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requireOwner }: Guards) {
-  for (const p of ["/rent", "/rent/*", "/rent-rates", "/rent-rates/*", "/rent-slip-photos/*", "/settings/rent", "/settings/rent/*"]) {
+  for (const p of ["/rent", "/rent/*", "/rent-history/*", "/rent-rates", "/rent-rates/*", "/rent-slip-photos/*", "/settings/rent", "/settings/rent/*"]) {
     app.use(p, requireActive, async (c, next) => {
       await ensureRentSchema(c.get("db"));
       await next();
@@ -227,6 +250,11 @@ export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requi
   }
 
   app.get("/rent", async (c) => c.json(await rentBill(c.get("db"), await defaultRentMonth(c.get("db")))));
+  app.get("/rent-history/:year", async (c) => {
+    const year = Number(c.req.param("year"));
+    if (!Number.isInteger(year) || year < 2500 || year > 2700) return bad(c, "ปีไม่ถูกต้อง");
+    return c.json(await rentYear(c.get("db"), year));
+  });
   app.get("/rent/:month", async (c) => {
     const month = c.req.param("month");
     if (!isMonth(month)) return bad(c, "เดือนไม่ถูกต้อง");
@@ -376,7 +404,7 @@ export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requi
       const given = body.amounts?.[id];
       const amount = given == null || given === "" ? h.net : Number(given);
       if (amount == null) return bad(c, `บ้าน ${id} ยังคิดยอดไม่ได้ · ใส่ยอดที่ได้รับเอง`, 409);
-      if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return bad(c, `ยอดบ้าน ${id} ไม่ถูกต้อง`);
+      if (!Number.isFinite(amount) || amount < 0 || amount > 10_000_000) return bad(c, `ยอดบ้าน ${id} ไม่ถูกต้อง`);
       const slipId = typeof body.slipId === "string" ? body.slipId : h.slip?.id ?? null;
       await db.q(
         `insert into rent_payments (month, house, amount, received_date, slip_id, confirmed_by) values ($1, $2, $3, $4, $5, $6)

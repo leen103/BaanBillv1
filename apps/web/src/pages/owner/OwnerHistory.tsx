@@ -8,7 +8,7 @@ import { ErrorBox, Loading, Pill, RoleChip, useAsync } from "../../components/ui
 import { okSplit } from "./OwnerHome";
 
 /** หน้า 7 · ประวัติ (เจ้าของ เห็นทั้งสองฝั่ง) */
-export function OwnerHistory() {
+export function OwnerHistory({ embedded = false }: { embedded?: boolean }) {
   const months = useAsync(() => api.ownerMonths(), []);
   const [filter, setFilter] = useState<"all" | "electric" | "water" | "unpaid">("all");
   const [who, setWho] = useState<"house" | "tenant" | "owner">("house");
@@ -23,11 +23,11 @@ export function OwnerHistory() {
     .filter((x) => (filter === "all" ? true : filter === "unpaid" ? x.m.payment?.status !== "paid" && !!x.s : x.u === filter))
     .reverse();
   return (
-    <div className="page">
-      <RoleChip role="owner" />
+    <div className={embedded ? "stack" : "page"}>
+      {!embedded && <RoleChip role="owner" />}
       <div>
-        <h1 className="h1">ประวัติ</h1>
-        <div className="muted small">ลูกบ้านโอนแล้วรวม {baht(received)} บาท</div>
+        {!embedded && <h1 className="h1">ประวัติ</h1>}
+        <div className="muted small">ลูกบ้านโอนค่าน้ำไฟแล้วรวม {baht(received)} บาท</div>
       </div>
       <ErrorBox error={months.error} />
       <div className="chips">

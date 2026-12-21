@@ -153,7 +153,7 @@ export function TenantBills() {
 }
 
 /** หน้า 16 · ประวัติของฉัน (เห็นเฉพาะส่วนของลูกบ้าน) */
-export function TenantHistory() {
+export function TenantHistory({ embedded = false }: { embedded?: boolean }) {
   const months = useAsync(() => api.tenantMonths(), []);
   const [filter, setFilter] = useState<"all" | "waiting" | "paid">("all");
   const [unit, setUnit] = useState<"units" | "baht">("units");
@@ -166,9 +166,9 @@ export function TenantHistory() {
   const last2 = list.slice(-2);
   const delta = last2.length === 2 ? (last2[1].electric.share?.units ?? 0) - (last2[0].electric.share?.units ?? 0) : null;
   return (
-    <div className="page">
-      <RoleChip role="tenant" />
-      <h1 className="h1">ประวัติของฉัน</h1>
+    <div className={embedded ? "stack" : "page"}>
+      {!embedded && <RoleChip role="tenant" />}
+      {!embedded && <h1 className="h1">ประวัติของฉัน</h1>}
       <ErrorBox error={months.error} />
       <div className="card dark lg cols-2">
         <Blob size={90} color="var(--secondary)" x="86%" y={-30} />

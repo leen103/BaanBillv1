@@ -192,7 +192,7 @@ function HouseRow({ h, owner, picked, canPick, onPick, onConfirm, onReject, busy
   );
 }
 
-function SlipBox({ slip, owner }: { slip: RentSlip; owner: boolean }) {
+export function SlipBox({ slip, owner }: { slip: RentSlip; owner: boolean }) {
   const [src, setSrc] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   useEffect(() => {
@@ -211,7 +211,9 @@ function SlipBox({ slip, owner }: { slip: RentSlip; owner: boolean }) {
         {owner ? (
           bad.length ? bad.map((c) => <span key={c.key} className="xs" style={{ color: "var(--error)" }}>✕ {c.label}: {c.detail}</span>)
             : <span className="xs" style={{ color: "var(--success)" }}><Icon name="check" size={12} /> {slip.checks.every((c) => c.ok) ? "ยอดตรง · ผู้รับตรง" : "AI อ่านไม่ครบ · เช็คในรูป"}</span>
-        ) : <span className="xs" style={{ color: "var(--secondary)" }}>รอเจ้าของตรวจ</span>}
+        ) : slip.status === "approved"
+          ? <span className="xs" style={{ color: "var(--success)" }}><Icon name="check" size={12} /> เจ้าของยืนยันแล้ว</span>
+          : <span className="xs" style={{ color: "var(--secondary)" }}>รอเจ้าของตรวจ</span>}
       </div>
       <Sheet open={big} onClose={() => setBig(false)} label="รูปสลิป">
         {src && <img src={src} alt="รูปสลิป" style={{ width: "100%", borderRadius: 12 }} />}
@@ -231,7 +233,8 @@ function ConfirmRent({ b, houses, onClose, onDone }: { b: RentBill; houses: stri
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const nums = Object.fromEntries(Object.entries(amt).map(([k, v]) => [k, Number(v.replace(/,/g, ""))]));
-  const valid = list.every((h) => Number.isFinite(nums[h.house]) && nums[h.house] > 0) && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  // กรอก 0 ได้ (เดือนที่ไม่เก็บ / หักกลบหมด) แต่ห้ามเว้นว่าง
+  const valid = list.every((h) => amt[h.house].trim() !== "" && Number.isFinite(nums[h.house]) && nums[h.house] >= 0) && /^\d{4}-\d{2}-\d{2}$/.test(date);
   const save = async () => {
     setBusy(true);
     setErr(null);

@@ -101,6 +101,7 @@ export const api = {
   settings: () => req<{ tariffs: Tariffs }>("/settings"),
   saveSettings: (tariffs: Tariffs) => req<{ ok: true }>("/settings", json("PUT", { tariffs })),
   notifications: () => req<Notice[]>("/notifications"),
+  rentHistory: (year: number) => req<{ year: number; years: number[]; months: RentBill[] }>(`/rent-history/${year}`),
   rent: (month?: string) => req<RentBill>(month ? `/rent/${month}` : "/rent"),
   rentQr: (month: string, houses: string[]) => req<RentQr>(`/rent/${month}/qr?houses=${encodeURIComponent(houses.join(","))}`),
   uploadSlip: (month: string, form: FormData) => req<{ slip: RentSlip; expected: number; note: string | null }>(`/rent/${month}/slips`, { method: "POST", body: form }),
