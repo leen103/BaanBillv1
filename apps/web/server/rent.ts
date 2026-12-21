@@ -57,7 +57,7 @@ const SCHEMA = [
   "alter table rent_slips enable row level security",
   "alter table rent_payments enable row level security",
   `insert into rent_rates (house, from_month, amount)
-   select v.house, v.from_month, v.amount from (values ('26/147', '2569-08', 16000), ('26/147', '2570-01', 18000), ('26/148', '2566-08', 13000), ('26/148', '2567-08', 14000), ('26/148', '2568-08', 15000)) as v(house, from_month, amount)
+   select v.house, v.from_month, v.amount from (values ('26/147', '2569-07', 16000), ('26/147', '2570-01', 18000), ('26/148', '2566-08', 13000), ('26/148', '2567-08', 14000), ('26/148', '2568-08', 15000)) as v(house, from_month, amount)
    where not exists (select 1 from rent_rates)`,
 ];
 let schemaReady: Promise<void> | null = null;
@@ -79,10 +79,12 @@ export interface RentSettings {
   dueDay: number;
   /** เริ่มออกบิลค่าเช่าในแอปตั้งแต่รอบนี้ (อัตราก่อนหน้าเก็บไว้เป็นประวัติ) */
   startMonth: string;
+  /** เริ่มหักส่วนน้ำไฟของเจ้าของตั้งแต่รอบนี้ · เดือนแรกที่เข้าอยู่ (ก.ค. 69) ยังไม่มีบิลให้หัก เจ้าของจ่ายบิลก่อนเข้าอยู่เอง */
+  deductFrom: string;
 }
 async function rentSettings(db: Db): Promise<RentSettings> {
   const [row] = await db.q<{ value: string }>("select value from settings where key = 'rent'");
-  const base: RentSettings = { promptpay: null, dueDay: 5, startMonth: "2569-08" };
+  const base: RentSettings = { promptpay: null, dueDay: 5, startMonth: "2569-07", deductFrom: "2569-08" };
   if (!row) return base;
   try {
     return { ...base, ...(JSON.parse(row.value) as Partial<RentSettings>) };
@@ -146,13 +148,14 @@ export async function rentBill(db: Db, month: string): Promise<RentBill> {
     const rent = rentRateFor(rates, h.id, month)?.amount ?? null;
     const pay = payRows.find((r) => r.house === h.id);
     const slip = slips.find((x) => x.houses.includes(h.id) && (pay ? true : x.status === "pending")) ?? null;
-    const d = h.deductUtilities ? deduct : null;
+    const deducts = h.deductUtilities && month >= settings.deductFrom;
+    const d = deducts ? deduct : null;
     return {
       house: h.id,
       rent,
-      deductUtilities: h.deductUtilities,
+      deductUtilities: deducts,
       deduct: d,
-      net: rentNet(rent, h.deductUtilities, d),
+      net: rentNet(rent, deducts, d),
       status: pay ? "paid" : slip?.status === "pending" ? "pending" : "unpaid",
       received: pay ? { amount: Number(pay.amount), date: ymd(pay.received_date), confirmedAt: s(pay.confirmed_at) } : null,
       slip,
@@ -449,7 +452,7 @@ export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requi
     }
     const dueDay = b.dueDay === undefined ? cur.dueDay : Number(b.dueDay);
     if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) return bad(c, "วันครบกำหนดต้องเป็น 1–28");
-    const next: RentSettings = { promptpay, dueDay, startMonth: cur.startMonth };
+    const next: RentSettings = { promptpay, dueDay, startMonth: cur.startMonth, deductFrom: cur.deductFrom };
     await db.q("insert into settings (key, value) values ('rent', $1) on conflict (key) do update set value = excluded.value", [JSON.stringify(next)]);
     return c.json(next);
   });
