@@ -114,10 +114,12 @@ function toSlip(r: Row, uploaderRole: string | null): RentSlip {
 }
 const SLIP_SELECT = "select s.*, u.role as uploader_role from rent_slips s left join users u on u.id = s.uploaded_by";
 
-/** รอบค่าเช่าที่ควรเปิด = เดือนถัดจากบิลน้ำไฟล่าสุด (บิล ธ.ค. → ค่าเช่า ม.ค.) */
+/** รอบค่าเช่าที่ควรเปิด = เดือนนี้ ถ้ายังมีหลังที่ยังไม่ได้รับเงิน · รับครบแล้ว → เดือนหน้า (เก็บล่วงหน้า ครบกำหนดวันที่ 5 ของเดือนนั้น) */
 async function defaultRentMonth(db: Db): Promise<string> {
-  const [row] = await db.q<{ month: string }>("select max(month) as month from periods where bill_total is not null");
-  return row?.month ? nextMonth(String(row.month)) : currentMonth(new Date(Date.now() + 7 * 3600_000));
+  const cur = currentMonth(new Date(Date.now() + 7 * 3600_000));
+  const [rates, paid] = await Promise.all([loadRates(db), db.q<{ house: string }>("select house from rent_payments where month = $1", [cur])]);
+  const owed = HOUSES.filter((h) => rentRateFor(rates, h.id, cur) != null && !paid.some((p) => p.house === h.id));
+  return owed.length ? cur : nextMonth(cur);
 }
 
 function dueDateOf(month: string, dueDay: number): string {
@@ -168,7 +170,7 @@ export async function rentBill(db: Db, month: string): Promise<RentBill> {
   const now = currentMonth(new Date(Date.now() + 7 * 3600_000));
   const firstRate = [def, ...rates.map((r) => r.fromMonth)].sort()[0];
   const first = firstRate < settings.startMonth ? (settings.startMonth < def ? settings.startMonth : def) : firstRate;
-  const last = [def, now].sort().reverse()[0];
+  const last = [def, nextMonth(now)].sort().reverse()[0];
   const list: string[] = [];
   for (let m = first; m <= last && list.length < 240; m = nextMonth(m)) list.push(m);
   if (!list.includes(month)) list.push(month);
@@ -243,7 +245,7 @@ export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requi
     const bill = await rentBill(db, month);
     const a = amountFor(bill, houses);
     if ("error" in a) return bad(c, a.error, 409);
-    return c.json({ payload: promptPayPayload(pp.type, pp.id, a.amount), amount: a.amount, name: pp.name, houses, month });
+    return c.json({ payload: promptPayPayload(pp.type, pp.id, a.amount), amount: a.amount, name: pp.name, masked: maskPromptPay(pp.type, pp.id), houses, month });
   });
 
   /** แนบสลิป → AI อ่าน → เช็คยอด / ชื่อผู้รับ / วันที่ (ยังเป็นร่าง จนกว่าจะกดส่ง) */
@@ -461,6 +463,6 @@ export function registerRent(app: Hono<AppEnv, any, any>, { requireActive, requi
   app.get("/settings/rent/test-qr", requireOwner, async (c) => {
     const pp = (await rentSettings(c.get("db"))).promptpay;
     if (!pp) return bad(c, "ยังไม่ได้ตั้งค่าพร้อมเพย์", 409);
-    return c.json({ payload: promptPayPayload(pp.type, pp.id, 1), amount: 1, name: pp.name });
+    return c.json({ payload: promptPayPayload(pp.type, pp.id, 1), amount: 1, name: pp.name, masked: maskPromptPay(pp.type, pp.id) });
   });
 }

@@ -94,7 +94,7 @@ export function RentBillPage() {
         <hr className="dash" />
         <div className="row between">
           <b>{owner ? (paidAll ? "ได้รับแล้ว" : "ยังไม่ยืนยัน") : paidAll ? "ชำระครบแล้ว" : b.paid > 0 ? "ยังไม่ยืนยัน" : "รวมที่จะโอน"}</b>
-          <span className="num total">{baht(owner ? (paidAll ? b.paid : leftTotal) : paidAll ? b.paid : b.paid > 0 ? leftTotal : selTotal)} <small>บาท</small></span>
+          <span className={`num total ${paidAll ? "paid" : ""}`}>{baht(owner ? (paidAll ? b.paid : leftTotal) : paidAll ? b.paid : b.paid > 0 ? leftTotal : selTotal)} <small>บาท</small></span>
         </div>
       </section>
 
@@ -144,21 +144,32 @@ function HouseRow({ h, owner, picked, canPick, onPick, onConfirm, onReject, busy
   h: RentHouseBill; owner: boolean; firstOfSlip: boolean; picked: boolean; canPick: boolean; onPick: (v: boolean) => void; onConfirm: () => void; onReject: (slipId: string) => void; busy: boolean;
 }) {
   const sub =
-    h.status === "paid" ? `ได้รับแล้ว ${thaiDate(h.received?.date)}`
+    h.status === "paid" ? (h.deductUtilities ? "หักน้ำไฟส่วนเจ้าของแล้ว" : "ค่าเช่าเต็ม")
       : h.status === "pending" ? (owner ? "สลิปรอตรวจ" : "สลิปส่งแล้ว · รอตรวจ")
         : h.rent == null ? "ยังไม่ได้ตั้งค่าเช่า"
           : h.deductUtilities ? (h.net == null ? "รอบิลน้ำไฟ" : "หักน้ำไฟส่วนเจ้าของแล้ว") : "ค่าเช่าเต็ม · ไม่มีหัก";
   return (
     <div className="house stack" style={{ gap: 8, position: "relative" }}>
-      <div className="row">
-        {canPick && <Check on={picked} onChange={onPick} label={`โอนบ้าน ${h.house}`} />}
-        <div className="grow">
-          <div className="h3">บ้าน {h.house}</div>
-          <div className="xs muted">{sub}</div>
+      {h.status === "paid" ? (
+        // จ่ายแล้ว: ตราปั๊มอยู่กลางแถว ไม่ทับตัวเลข · ทั้งแถวซีดลง
+        <div className="house-paid">
+          <div>
+            <div className="h3">บ้าน {h.house}</div>
+            <div className="xs muted">{sub}</div>
+          </div>
+          <Stamp date={h.received?.date ?? null} />
+          <span className="num h2">{baht(h.received?.amount ?? h.net ?? h.rent)}</span>
         </div>
-        <span className="num h2">{baht(h.net ?? h.rent)}</span>
-      </div>
-      {h.status === "paid" && <Stamp date={h.received?.date ?? null} />}
+      ) : (
+        <div className="row">
+          {canPick && <Check on={picked} onChange={onPick} label={`โอนบ้าน ${h.house}`} />}
+          <div className="grow">
+            <div className="h3">บ้าน {h.house}</div>
+            <div className="xs muted">{sub}</div>
+          </div>
+          <span className="num h2">{baht(h.net ?? h.rent)}</span>
+        </div>
+      )}
       {h.deductUtilities && h.status !== "paid" && h.rent != null && (
         <div className="stack small" style={{ gap: 6 }}>
           <div className="row between"><span className="muted">ค่าเช่า</span><span className="num">{baht(h.rent)}</span></div>

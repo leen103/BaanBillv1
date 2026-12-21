@@ -1,10 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { baht, monthLabel, thaiDate, type RentBill, type SplitOk } from "@baanbill/core";
+import { baht, monthLabel, prevMonth, thaiDate, type RentBill, type SplitOk } from "@baanbill/core";
 import { api } from "../../api";
 import { Icon } from "../../components/Icon";
 import { MonthStepper, remaining, rentState, Steps, unitSub, UtilitySplitCard } from "../../components/Rent";
 import { Blob, ErrorBox, IconBox, Loading, Pill, useAsync } from "../../components/ui";
+import { BellButton } from "../../components/Bell";
+
+const nowMonth = () => {
+  const d = new Date(Date.now() + 7 * 3600_000);
+  return `${d.getUTCFullYear() + 543}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+/** หัวข้อหน้าให้ตรงกับเดือนที่ดูอยู่ (เดิมขึ้น "เดือนนี้" ทั้งที่เป็นรอบเดือนหน้า) */
+const headline = (m: string) => (m === nowMonth() ? "เดือนนี้" : m > nowMonth() ? "รอบถัดไป" : "ย้อนหลัง");
 
 const ok = (s: unknown): SplitOk | null => (s && (s as SplitOk).ok ? (s as SplitOk) : null);
 
@@ -36,7 +44,7 @@ export function TenantRentHome() {
   if (rent.error) return <ErrorBox error={rent.error} />;
   if (!b) return null;
   const h147 = b.houses.find((h) => h.deductUtilities);
-  const dm = h147?.deduct?.month ?? "";
+  const dm = h147?.deduct?.month ?? prevMonth(b.month);
   const um = months.data?.find((m) => m.month === dm) ?? null;
   const left = remaining(b);
   const st = rentState(b);
@@ -48,9 +56,12 @@ export function TenantRentHome() {
 
   return (
     <div className="page wide">
-      <div>
-        <div className="small muted">บ้าน {b.houses.map((h) => h.house).join(" · ")}</div>
-        <h1 className="h1">เดือนนี้</h1>
+      <div className="row between top">
+        <div>
+          <div className="small muted">บ้าน {b.houses.map((h) => h.house).join(" · ")}</div>
+          <h1 className="h1">{headline(b.month)}</h1>
+        </div>
+        <BellButton />
       </div>
       <MonthStepper month={b.month} months={b.months} onChange={setMonth} />
       <div className="grid-2">
@@ -61,7 +72,7 @@ export function TenantRentHome() {
               <span className={`pill ${allPaid ? "ok" : pending ? "info" : "warn"}`}>{allPaid ? "ชำระแล้ว" : pending ? "รอเจ้าของตรวจ" : "ต้องทำ"}</span>
               <span className="xs" style={{ opacity: 0.7 }}>{allPaid ? "ครบทุกหลังแล้ว" : `ภายใน ${thaiDate(b.dueDate)}`}</span>
             </div>
-            <span className="small" style={{ opacity: 0.85 }}>{allPaid ? "ค่าเช่าเดือนนี้" : `โอนค่าเช่า ${b.houses.filter((h) => h.status !== "paid").length} หลัง`}</span>
+            <span className="small" style={{ opacity: 0.85 }}>{allPaid ? `ค่าเช่า ${monthLabel(b.month)}` : `โอนค่าเช่า ${monthLabel(b.month)} · ${b.houses.filter((h) => h.status !== "paid").length} หลัง`}</span>
             <span className="num" style={{ fontSize: 44, fontWeight: 700, lineHeight: 1.1 }}>{baht(allPaid ? b.paid : left)} <small style={{ fontSize: 16 }}>บาท</small></span>
             {h147?.deduct?.ready && ownerTotal > 0 && (
               <span className="pill" style={{ background: "var(--dark-2)", color: "#fff", alignSelf: "flex-start" }}><Icon name="check" size={14} color="var(--primary)" /> หักส่วนน้ำไฟของเจ้าของให้แล้ว {baht(ownerTotal)}</span>
@@ -127,26 +138,35 @@ export function OwnerRentHome() {
   if (rent.loading && !b) return <Loading />;
   if (rent.error) return <ErrorBox error={rent.error} />;
   if (!b) return null;
-  const dm = b.houses.find((h) => h.deductUtilities)?.deduct?.month ?? "";
+  const dm = b.houses.find((h) => h.deductUtilities)?.deduct?.month ?? prevMonth(b.month);
   const um = months.data?.find((m) => m.month === dm) ?? null;
   // 1 สลิปจ่ายได้หลายหลัง → แสดงครั้งเดียว
   const slips = b.houses.filter((h) => h.status === "pending" && h.slip).map((h) => h.slip!).filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
   const nPend = pending.data?.length ?? 0;
   const pct = b.total ? Math.min(100, (b.paid / b.total) * 100) : 0;
+  const h147 = b.houses.find((h) => h.deductUtilities && h.status !== "paid");
+  const blocked = h147?.deduct && !h147.deduct.ready ? h147.deduct : null;
+  const todayISO = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const overdue = b.dueDate < todayISO ? b.houses.filter((h) => h.status === "unpaid" && h.rent != null) : [];
+  // มิเตอร์ย่อยของบิลรอบนี้ถ่ายแล้วหรือยัง (ถ่ายแล้ว → ไม่ต้องเตือน)
+  const needSub = !um || um.electric.period?.subCur == null || um.water.period?.subCur == null;
 
   return (
     <div className="page wide">
-      <div>
-        <div className="small muted">เจ้าของ · {b.houses.length} หลัง</div>
-        <h1 className="h1">เดือนนี้</h1>
+      <div className="row between top">
+        <div>
+          <div className="small muted">เจ้าของ · {b.houses.length} หลัง</div>
+          <h1 className="h1">{headline(b.month)}</h1>
+        </div>
+        <BellButton />
       </div>
       <MonthStepper month={b.month} months={b.months} onChange={setMonth} />
       <div className="grid-2">
         <div className="stack" style={{ gap: 16 }}>
           <Link to={`/rent?month=${b.month}`} className="card dark lg stack hero link-card" style={{ gap: 10 }}>
             <Blob size={150} color="var(--tertiary)" x="76%" y={-70} />
-            <span className="small" style={{ opacity: 0.85 }}>รายรับค่าเช่าเดือนนี้ · ครบกำหนด {thaiDate(b.dueDate)}</span>
-            <span className="num" style={{ fontSize: 40, fontWeight: 700, lineHeight: 1.1 }}>{baht(b.paid)} <small style={{ fontSize: 16, opacity: 0.7 }}>/ {baht(b.total)}</small></span>
+            <span className="small" style={{ opacity: 0.85 }}>รายรับค่าเช่า {monthLabel(b.month)} · ครบกำหนด {thaiDate(b.dueDate)}</span>
+            <span className="num" style={{ fontSize: 40, fontWeight: 700, lineHeight: 1.1 }}>{baht(b.paid)} <small style={{ fontSize: 16, opacity: 0.7 }}>/ {b.total != null ? baht(b.total) : `${baht(b.houses.reduce((a, h) => a + (h.net ?? 0), 0))} + รอคิดยอด`}</small></span>
             <div className="progress dark"><span style={{ width: `${pct}%` }} /></div>
             <div className="row wrap" style={{ gap: 8 }}>
               {b.houses.map((h) => (
@@ -171,6 +191,20 @@ export function OwnerRentHome() {
               <Icon name="chevronRight" />
             </Link>
           )}
+          {overdue.length > 0 && (
+            <Link to={`/rent?month=${b.month}`} className="card soft-error row link-card">
+              <IconBox name="clock" bg="var(--error)" color="#fff" size={44} radius={22} />
+              <div className="grow"><div className="h3">ค่าเช่า {monthLabel(b.month)} เลยกำหนดแล้ว</div><div className="xs">{overdue.map((h) => h.house).join(" + ")} ยังไม่ได้รับ · ถ้ารับแล้วนอกแอป กดยืนยันย้อนหลังได้</div></div>
+              <Icon name="chevronRight" />
+            </Link>
+          )}
+          {blocked && (
+            <Link to="/bill-upload" className="card soft-error row link-card">
+              <IconBox name={blocked.electric == null ? "zap" : "droplet"} bg="var(--error)" color="#fff" size={44} radius={22} />
+              <div className="grow"><div className="h3">บิล{[blocked.electric == null ? "ไฟ" : "", blocked.water == null ? "น้ำ" : ""].filter(Boolean).join(" / ")} {monthLabel(blocked.month)} ยังไม่มี</div><div className="xs">ค่าเช่า 26/147 รอบ {monthLabel(b.month)} ยังคิดยอดไม่ได้ · ถ่ายหรือกรอกบิล</div></div>
+              <Icon name="chevronRight" />
+            </Link>
+          )}
           {!b.promptpay.ready && (
             <Link to="/settings" className="card alt row link-card">
               <IconBox name="qr" bg="#113566" color="#fff" size={44} radius={22} />
@@ -178,17 +212,22 @@ export function OwnerRentHome() {
               <Icon name="chevronRight" />
             </Link>
           )}
-          <Link to="/capture" className="card soft-tertiary row link-card">
-            <IconBox name="camera" bg="var(--ink)" color="#fff" size={44} radius={22} />
-            <div className="grow"><div className="h3">ถ่ายมิเตอร์ย่อยรอบถัดไป</div><div className="xs">ประมาณวันที่ 22</div></div>
-            <Icon name="chevronRight" />
-          </Link>
+          {needSub && (
+            <Link to="/capture" className="card soft-tertiary row link-card">
+              <IconBox name="camera" bg="var(--ink)" color="#fff" size={44} radius={22} />
+              <div className="grow"><div className="h3">ถ่ายมิเตอร์ย่อย {monthLabel(dm)}</div><div className="xs">ถ่ายวันเดียวกับที่ PEA จดมิเตอร์ (ประมาณวันที่ 22)</div></div>
+              <Icon name="chevronRight" />
+            </Link>
+          )}
+          {!slips.length && nPend === 0 && !blocked && !overdue.length && b.promptpay.ready && !needSub && (
+            <div className="card alt row small"><Icon name="check" color="var(--success)" /> ไม่มีอะไรค้าง · รอลูกบ้านโอนค่าเช่า</div>
+          )}
         </div>
         <div className="stack">
           <div className="row between top">
             <div className="grow">
               <h2 className="h2">บิลน้ำไฟ {monthLabel(dm)}</h2>
-              <div className="xs muted">ส่วนเราหักจากค่าเช่าแล้ว · ลูกบ้านจ่าย PEA / กปภ. เต็มบิล</div>
+              <div className="xs muted">ส่วนเราหักในค่าเช่า {monthLabel(b.month)} · ลูกบ้านจ่าย PEA / กปภ. เต็มบิล</div>
             </div>
             <Link className="chip" style={{ whiteSpace: "nowrap" }} to={`/bills?month=${dm}`}>ดูบิล</Link>
           </div>

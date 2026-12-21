@@ -10,6 +10,7 @@ import { RentBillPage } from "./pages/rent/RentBillPage";
 import { OwnerRentHome, TenantRentHome } from "./pages/rent/RentHome";
 import { RentRatesPage } from "./pages/rent/RentRatesPage";
 import { SlipPage } from "./pages/rent/SlipPage";
+import { NotificationsPage } from "./pages/Notifications";
 import { BillEntry } from "./pages/owner/BillEntry";
 import { OwnerBills } from "./pages/owner/Bills";
 import { OwnerHistory } from "./pages/owner/OwnerHistory";
@@ -55,6 +56,7 @@ function Gate() {
         <Route path="/" element={owner ? <OwnerRentHome /> : <TenantRentHome />} />
         <Route path="/rent" element={<RentBillPage />} />
         <Route path="/rent/slip" element={<SlipPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/capture" element={<CapturePage />} />
         <Route path="/bill-upload" element={<BillUploadPage />} />
         <Route path="/history" element={owner ? <OwnerHistory /> : <TenantHistory />} />

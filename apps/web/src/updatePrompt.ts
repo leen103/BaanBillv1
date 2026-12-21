@@ -26,7 +26,14 @@ export async function showUpdatePrompt(apply: () => void) {
 
   const art = document.createElement("div");
   art.className = "um-art";
-  art.innerHTML = `<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`;
+  // โลโก้แอป (บ้าน + บิล) กลางการ์ด · ไอคอนไฟ / น้ำ / ค่าเช่า ลอยรอบ ๆ ให้เข้าธีม BaanBill
+  const chip = (cls: string, path: string) =>
+    `<span class="um-chip ${cls}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
+  art.innerHTML =
+    `<span class="um-logo"><svg width="64" height="64" viewBox="0 0 512 512" aria-hidden="true"><path d="M 256 80 L 448 236 L 388 236 L 388 400 L 355 436 L 322 400 L 289 436 L 256 400 L 223 436 L 190 400 L 157 436 L 124 400 L 124 236 L 64 236 Z" fill="#EA580C" stroke="#EA580C" stroke-width="14" stroke-linejoin="round"/><rect x="190" y="272" width="132" height="26" rx="13" fill="#fff"/><rect x="190" y="322" width="88" height="26" rx="13" fill="#fff"/></svg></span>` +
+    chip("c1", '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>') +
+    chip("c2", '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>') +
+    chip("c3", '<path d="M20 6 9 17l-5-5"/>');
 
   const h = document.createElement("h2");
   h.id = "update-title";

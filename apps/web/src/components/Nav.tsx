@@ -4,7 +4,7 @@ import { Icon, Logo, type IconName } from "./Icon";
 const TABS: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: "/", label: "หน้าหลัก", icon: "home", end: true },
   { to: "/history", label: "ประวัติ", icon: "clock" },
-  { to: "/rent", label: "บิล", icon: "banknote" },
+  { to: "/rent", label: "บิล", icon: "receipt" },
   { to: "/settings", label: "ตั้งค่า", icon: "settings" },
 ];
 

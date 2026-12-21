@@ -32,10 +32,22 @@ export interface OpenRound {
   prevSub: number | null;
   prevSubDate: string | null;
 }
+export interface Notice {
+  id: string;
+  group: "action" | "info";
+  tone: "ok" | "warn" | "error" | "info" | "primary";
+  icon: string;
+  title: string;
+  body: string;
+  at: string;
+  to: string;
+  action?: string;
+}
 export interface RentQr {
   payload: string;
   amount: number;
   name: string;
+  masked?: string;
   houses?: string[];
   month?: string;
 }
@@ -88,6 +100,7 @@ export const api = {
   undoPayment: (month: string, utility?: Utility) => req<{ ok: true }>(`/payments/${month}${utility ? `?utility=${utility}` : ""}`, json("DELETE")),
   settings: () => req<{ tariffs: Tariffs }>("/settings"),
   saveSettings: (tariffs: Tariffs) => req<{ ok: true }>("/settings", json("PUT", { tariffs })),
+  notifications: () => req<Notice[]>("/notifications"),
   rent: (month?: string) => req<RentBill>(month ? `/rent/${month}` : "/rent"),
   rentQr: (month: string, houses: string[]) => req<RentQr>(`/rent/${month}/qr?houses=${encodeURIComponent(houses.join(","))}`),
   uploadSlip: (month: string, form: FormData) => req<{ slip: RentSlip; expected: number; note: string | null }>(`/rent/${month}/slips`, { method: "POST", body: form }),

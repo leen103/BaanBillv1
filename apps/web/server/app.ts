@@ -5,6 +5,7 @@ import { authenticate, DEV_ACCOUNTS, devAuth, ownerEmails, type SessionUser } fr
 import { readBill, readMeter, type AiBill } from "./ai";
 import { ConfigError, getDb, type Db, type Row } from "./db";
 import { registerRent } from "./rent";
+import { registerNotify } from "./notify";
 import { applyBill, applySubReading, ensurePeriod, getTariffs, nextMonthKey, openRound, ownerMonths, tenantMonths, toBill, toPeriod, toReading } from "./data";
 
 type AppEnv = { Variables: { user: SessionUser; db: Db } };
@@ -462,6 +463,7 @@ app.put("/settings", requireOwner, async (c) => {
 });
 
 registerRent(app, { requireActive, requireOwner });
+registerNotify(app, { requireActive });
 
 app.all("*", (c) => bad(c, "not found", 404));
 
