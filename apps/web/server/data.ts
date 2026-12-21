@@ -209,6 +209,9 @@ function tenantUtility(p: Period | null, split: SplitResult | null): TenantUtili
     ftRate: p.utility === "electric" ? p.ft : null,
     serviceTotal: split.service,
     share: split.tenant,
+    ownerTotal: split.owner.total,
+    billTotal: split.total,
+    ownerSpecial: split.owner.special?.label ?? null,
     status: "ready",
   };
 }

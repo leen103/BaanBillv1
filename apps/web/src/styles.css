@@ -523,3 +523,33 @@ input[type="date"].input::-webkit-date-and-time-value { text-align: left; }
 .read-all:disabled { background: var(--surface-alt); color: var(--muted); }
 .notice.alt { background: var(--surface); }
 .notice:not(.unread) b { font-weight: 600; }
+
+/* ---------- สีน้ำไฟ (ตัวแปรเดียว · เปลี่ยนชุดสีทีหลังแก้แค่ตรงนี้) ---------- */
+:root {
+  --c-elec: #ea580c; --c-elec-soft: #ffedd5;
+  --c-water: #0284c7; --c-water-soft: #e0f2fe;
+  --c-tenant: #14b8a6; --c-tenant-t: #0f766e;
+  --c-owner: #8b5cf6; --c-owner-l: #a78bfa; --c-owner-t: #7c3aed;
+}
+/* ---------- ประวัติน้ำไฟ (Figma S / T) ---------- */
+.dark-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--dark-2); }
+.dark-seg button { border: 0; background: none; color: #d6d3d1; font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; }
+.dark-seg button.on { background: #fff; color: var(--ink); }
+.dark-seg.light { background: var(--surface-alt); }
+.dark-seg.light button { color: var(--ink); }
+.dark-seg.light button.on { background: var(--ink); color: #fff; }
+.bar-val { font-style: normal; font-size: 9.5px; font-weight: 600; color: #fff; text-align: center; white-space: nowrap; margin-bottom: 2px; }
+.bar-val.muted { color: #a8a29e; font-weight: 500; }
+.bars .bar-stack { align-items: center; }
+.bars .bar-stack span { width: 100%; }
+.split2 { display: flex; gap: 3px; height: 10px; }
+.split2 span { border-radius: 5px; }
+.umonth { text-decoration: none; color: inherit; border: 1px solid var(--line); gap: 10px; }
+.ubox { border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ubox.electric { background: var(--c-elec-soft); }
+.ubox.water { background: var(--c-water-soft); }
+.ubox b { font-size: 17px; }
+.rent-table th.th-e { color: var(--c-elec); }
+.rent-table th.th-w { color: var(--c-water); }
+.rent-table td.own { color: var(--c-owner-t); }
+@media (max-width: 899px) { .desk-only-val { visibility: hidden; } }

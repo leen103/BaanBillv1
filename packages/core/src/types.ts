@@ -92,6 +92,10 @@ export interface TenantUtility {
   ftRate: number | null;
   serviceTotal: number | null;
   share: PartyShare | null;
+  /** ส่วนของเจ้าของ (หักในค่าเช่า) + ยอดบิลเต็ม · ลูกบ้านเห็นยอดนี้ในบิลค่าเช่าอยู่แล้ว */
+  ownerTotal?: number | null;
+  billTotal?: number | null;
+  ownerSpecial?: string | null;
   status: "ready" | "waiting";
   reason?: string;
 }

@@ -5,8 +5,7 @@ import { api, copyText } from "../../api";
 import { Icon } from "../../components/Icon";
 import { ErrorBox, Loading, useAsync, useToast } from "../../components/ui";
 import { useSession } from "../../session";
-import { OwnerHistory } from "../owner/OwnerHistory";
-import { TenantHistory } from "../tenant/Tenant";
+import { UtilityHistory } from "./UtilityHistory";
 import { SlipBox } from "./RentBillPage";
 
 const thaiNow = () => new Date(Date.now() + 7 * 3600_000);
@@ -40,12 +39,12 @@ export function HistoryPage() {
         <div className="only-desk">{seg}</div>
       </div>
       <div className="only-mobile">{seg}</div>
-      {tab === "rent" ? <RentHistory owner={owner} /> : owner ? <OwnerHistory embedded /> : <TenantHistory embedded />}
+      {tab === "rent" ? <RentHistory owner={owner} /> : <UtilityHistory owner={owner} />}
     </div>
   );
 }
 
-function YearStepper({ year, years, onChange }: { year: number; years: number[]; onChange: (y: number) => void }) {
+export function YearStepper({ year, years, onChange }: { year: number; years: number[]; onChange: (y: number) => void }) {
   const list = years.includes(year) ? years : [...years, year].sort();
   const i = list.indexOf(year);
   return (
