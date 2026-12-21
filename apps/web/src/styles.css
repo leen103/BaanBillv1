@@ -518,3 +518,8 @@ input[type="date"].input::-webkit-date-and-time-value { text-align: left; }
 .dot12 i.now:not(.ok):not(.half):not(.late) { background: transparent; }
 .dot12 .xs { font-size: 9.5px; opacity: .6; }
 .hero > *:not(.blob) { position: relative; z-index: 1; }
+
+.read-all { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--secondary-soft); color: var(--secondary); font: inherit; font-weight: 600; font-size: 14px; padding: 8px 14px; border-radius: 999px; white-space: nowrap; }
+.read-all:disabled { background: var(--surface-alt); color: var(--muted); }
+.notice.alt { background: var(--surface); }
+.notice:not(.unread) b { font-weight: 600; }

@@ -1,7 +1,6 @@
-import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { type Notice } from "../api";
-import { markSeen, useNotices } from "../components/Bell";
+import { markAllRead, markRead, useNotices } from "../components/Bell";
 import { Icon, type IconName } from "../components/Icon";
 import { BackButton, Loading } from "../components/ui";
 
@@ -31,17 +30,17 @@ function when(at: string): string {
 
 /** กล่องแจ้งเตือน (กระดิ่งมุมขวาบน · ไม่เพิ่มเมนู) */
 export function NotificationsPage() {
-  const { list, seen, role } = useNotices();
-  const opened = useRef(seen);
-  // เปิดหน้านี้ = อ่านแล้ว (แต่จุดส้มยังโชว์รอบนี้ให้รู้ว่าอันไหนใหม่)
-  useEffect(() => { if (list) markSeen(role); }, [list, role]);
+  const { list, unread, isUnread, role } = useNotices();
   if (!list) return <Loading />;
   const action = list.filter((n) => n.group === "action");
   const info = list.filter((n) => n.group === "info");
   return (
     <div className="page">
       <div className="row between">
-        <div className="row"><BackButton to="/" /><h1 className="h1" style={{ margin: 0 }}>แจ้งเตือน{role === "owner" ? <span className="muted" style={{ fontSize: 20 }}> · เจ้าของ</span> : null}</h1></div>
+        <div className="row"><BackButton to="/" /><h1 className="h1" style={{ margin: 0, whiteSpace: "nowrap" }}>แจ้งเตือน</h1></div>
+        <button className="read-all" disabled={!unread.length} onClick={() => markAllRead(role)}>
+          <Icon name="check" size={16} /> {unread.length ? `อ่านทั้งหมด (${unread.length})` : "อ่านหมดแล้ว"}
+        </button>
       </div>
       {!list.length && (
         <div className="card alt stack" style={{ alignItems: "center", padding: 32 }}>
@@ -50,21 +49,21 @@ export function NotificationsPage() {
           <span className="small muted">มีสลิป บิลใหม่ หรือค่าเช่าใกล้ครบกำหนด จะขึ้นที่นี่</span>
         </div>
       )}
-      {action.length > 0 && <Section title="ต้องจัดการ" items={action} seen={opened.current} />}
-      {info.length > 0 && <Section title="ล่าสุด" items={info} seen={opened.current} soft />}
+      {action.length > 0 && <Section title="ต้องจัดการ" items={action} isUnread={isUnread} onOpen={(id) => markRead(role, id)} />}
+      {info.length > 0 && <Section title="ล่าสุด" items={info} isUnread={isUnread} onOpen={(id) => markRead(role, id)} soft />}
       <p className="xs muted" style={{ textAlign: "center" }}>แจ้งเตือนนี้อยู่ในแอป · เปิดแอปแล้วจะเห็นเอง</p>
     </div>
   );
 }
 
-function Section({ title, items, seen, soft }: { title: string; items: Notice[]; seen: string; soft?: boolean }) {
+function Section({ title, items, isUnread, onOpen, soft }: { title: string; items: Notice[]; isUnread: (n: Notice) => boolean; onOpen: (id: string) => void; soft?: boolean }) {
   return (
     <section className="stack" style={{ gap: 10 }}>
       <h2 className="small muted" style={{ margin: 0, fontWeight: 600 }}>{title}</h2>
       {items.map((n) => {
         const [bg, fg] = TONE[n.tone];
         return (
-          <Link key={n.id} to={n.to} className={`card row top notice ${soft ? "alt" : ""}`}>
+          <Link key={n.id} to={n.to} onClick={() => onOpen(n.id)} className={`card row top notice ${soft ? "alt" : ""} ${isUnread(n) ? "unread" : ""}`}>
             <span className="icon-box" style={{ background: soft && n.tone === "info" ? "transparent" : bg, color: fg, width: 44, height: 44, borderRadius: 14 }}>
               <Icon name={n.icon as IconName} size={20} />
             </span>
@@ -73,7 +72,7 @@ function Section({ title, items, seen, soft }: { title: string; items: Notice[];
               <span className="small muted">{n.body}</span>
               <span className="xs muted">{when(n.at)}{n.action && <b style={{ color: "var(--primary)" }}> · {n.action} ›</b>}</span>
             </span>
-            {n.at > seen && <span className="dot-new" aria-label="ใหม่" />}
+            {isUnread(n) && <span className="dot-new" aria-label="ยังไม่อ่าน" />}
           </Link>
         );
       })}

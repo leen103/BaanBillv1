@@ -5,12 +5,23 @@ import { useSession } from "../session";
 import { Icon } from "./Icon";
 
 const KEY = (role: string) => `bb_notif_seen_${role}`;
+const RKEY = (role: string) => `bb_notif_read_${role}`;
 const readSeen = (role: string) => {
   try { return localStorage.getItem(KEY(role)) ?? ""; } catch { return ""; }
 };
-export const markSeen = (role: string, at = new Date().toISOString()) => {
-  try { localStorage.setItem(KEY(role), at); } catch { /* ignore */ }
-  window.dispatchEvent(new Event("bb-notif-seen"));
+const readIds = (role: string): string[] => {
+  try { return JSON.parse(localStorage.getItem(RKEY(role)) ?? "[]"); } catch { return []; }
+};
+const changed = () => window.dispatchEvent(new Event("bb-notif-seen"));
+/** อ่านทั้งหมด = ทุกอย่างที่เกิดก่อนตอนนี้ถือว่าอ่านแล้ว */
+export const markAllRead = (role: string) => {
+  try { localStorage.setItem(KEY(role), new Date().toISOString()); localStorage.setItem(RKEY(role), "[]"); } catch { /* ignore */ }
+  changed();
+};
+/** กดรายการเดียว = อ่านแค่อันนั้น */
+export const markRead = (role: string, id: string) => {
+  try { localStorage.setItem(RKEY(role), JSON.stringify([...new Set([...readIds(role), id])].slice(-200))); } catch { /* ignore */ }
+  changed();
 };
 
 /** โหลดแจ้งเตือน + นับที่ยังไม่อ่าน · โหลดใหม่ทุก 60 วิ และตอนกลับมาที่แอป */
@@ -19,18 +30,20 @@ export function useNotices() {
   const role = me?.role ?? "tenant";
   const [list, setList] = useState<Notice[] | null>(null);
   const [seen, setSeen] = useState(() => readSeen(role));
+  const [read, setRead] = useState(() => readIds(role));
   const load = useCallback(() => { api.notifications().then(setList, () => undefined); }, []);
   useEffect(() => {
     load();
     const t = setInterval(load, 60_000);
     const onVis = () => document.visibilityState === "visible" && load();
-    const onSeen = () => setSeen(readSeen(role));
+    const onSeen = () => { setSeen(readSeen(role)); setRead(readIds(role)); };
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("bb-notif-seen", onSeen);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("bb-notif-seen", onSeen); };
   }, [load, role]);
-  const unread = (list ?? []).filter((n) => n.at > seen);
-  return { list, unread, seen, role, reload: load };
+  const isUnread = (n: Notice) => n.at > seen && !read.includes(n.id);
+  const unread = (list ?? []).filter(isUnread);
+  return { list, unread, isUnread, role, reload: load };
 }
 
 export function BellButton() {
